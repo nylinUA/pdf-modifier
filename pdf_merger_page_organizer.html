@@ -346,6 +346,7 @@
             <div class="inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1">
               <button type="button" onclick="splitRotateAll(-90)" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">Rotate All Left</button>
               <button type="button" onclick="splitRotateAll(90)" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">Rotate All Right</button>
+              <button type="button" onclick="addEmptySplitRow()" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-violet-700 bg-violet-100 hover:bg-violet-200 transition">+ Add Row</button>
             </div>
           </div>
 
@@ -360,23 +361,23 @@
             </button>
             <button id="split-mode-custom" type="button" onclick="setSplitMode('custom')"
               class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
-              Custom Ranges / Scissors
+              Custom Ranges
             </button>
           </div>
 
           <!-- Mode Inputs -->
           <div id="split-input-equal" class="flex flex-wrap items-center gap-3 pt-1">
             <label for="split-parts-count" class="text-xs font-semibold text-slate-600">Number of sub-PDFs:</label>
-            <input id="split-parts-count" type="number" min="2" max="100" value="2" oninput="applySplitPreset()"
+            <input id="split-parts-count" type="number" min="1" max="100" value="2" oninput="applySplitPreset()"
               class="w-24 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
-            <span class="text-xs text-slate-500">Divides pages as evenly as possible.</span>
+            <span class="text-xs text-slate-500">Divides pages evenly into draggable sub-PDF rows.</span>
           </div>
 
           <div id="split-input-every" class="hidden flex flex-wrap items-center gap-3 pt-1">
             <label for="split-every-x" class="text-xs font-semibold text-slate-600">Pages per sub-PDF:</label>
             <input id="split-every-x" type="number" min="1" max="500" value="2" oninput="applySplitPreset()"
               class="w-24 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
-            <span class="text-xs text-slate-500">Creates a new PDF every X pages.</span>
+            <span class="text-xs text-slate-500">Creates a new sub-PDF row every X pages.</span>
           </div>
 
           <div id="split-input-custom" class="hidden space-y-2 pt-1">
@@ -389,7 +390,7 @@
                 Apply
               </button>
             </div>
-            <p class="text-xs text-slate-500">Or click the <strong>scissor divider buttons</strong> between any two pages below to toggle a split point.</p>
+            <p class="text-xs text-slate-500">Drag pages within or across rows, or drag rows vertically by their 6-dot handle to reorder sub-PDFs.</p>
           </div>
         </div>
 
@@ -397,7 +398,7 @@
         <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-3">
           <div class="flex items-center justify-between">
             <h2 class="text-sm font-bold text-slate-900">Output Sub-PDFs</h2>
-            <span id="split-groups-count" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-100 text-violet-700">0 parts</span>
+            <span id="split-groups-count" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-100 text-violet-700">0 rows</span>
           </div>
           <div id="split-groups-list" class="space-y-2 max-h-56 overflow-y-auto pr-1 flex-1"></div>
           <button id="split-zip-btn" type="button" onclick="downloadAllSplitZip()"
@@ -410,12 +411,18 @@
         </div>
       </section>
 
-      <!-- Split Page Grid with Scissor Dividers -->
+      <!-- Split Sub-PDF Rows (Drag-and-Drop Lanes) -->
       <section id="split-grid-section" class="hidden space-y-3">
-        <h2 class="text-sm font-semibold text-slate-700">
-          Page Preview <span class="font-normal text-slate-400">&bull; Click the scissors icon between pages to split or merge groups</span>
-        </h2>
-        <div id="split-pages-grid" class="flex flex-wrap items-stretch gap-y-4"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-slate-700">
+            Sub-PDF Rows <span class="font-normal text-slate-400">&bull; Drag rows by their grip handle to reorder, or drag pages between rows</span>
+          </h2>
+          <button type="button" onclick="addEmptySplitRow()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-100 transition">
+            + Add Empty Sub-PDF Row
+          </button>
+        </div>
+        <div id="split-rows-container" class="space-y-4"></div>
       </section>
 
       <!-- Split Empty State -->
@@ -478,10 +485,12 @@
       split: {
         name: '',
         bytes: null,
-        pages: [],      // [{ pageIndex, pageNumber, baseRotation, addedRotation, width, height, thumbnailUrl }]
-        breaks: new Set(), // Set of 0-based page indices AFTER which a split occurs
+        pages: [],        // [{ id, pageIndex, pageNumber, baseRotation, addedRotation, width, height, thumbnailUrl }]
+        rows: [],         // [{ id, name, colorIndex, pageIds: [] }]
+        nextRowId: 1,
         mode: 'equal',
-        groupNames: {}, // groupIndex -> custom filename
+        rowSortable: null,
+        pageSortables: [],
       },
     };
 
@@ -1164,6 +1173,7 @@
           await page.render({ canvasContext: ctx, viewport }).promise;
 
           pages.push({
+            id: `sp-${i}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             pageIndex: i - 1,
             pageNumber: i,
             baseRotation,
@@ -1178,7 +1188,8 @@
         state.split.name = name;
         state.split.bytes = bytes;
         state.split.pages = pages;
-        state.split.groupNames = {};
+        state.split.rows = [];
+        state.split.nextRowId = 1;
 
         document.getElementById('split-file-label').innerHTML =
           `Loaded: <strong class="text-slate-900">${name}</strong> &bull; ${numPages} page${numPages === 1 ? '' : 's'}`;
@@ -1209,22 +1220,39 @@
     function applySplitPreset() {
       const n = state.split.pages.length;
       if (n === 0) return;
-      const breaks = new Set();
+
+      const baseName = stripPdfExt(state.split.name);
+      const newRows = [];
 
       if (state.split.mode === 'equal') {
         const parts = Math.max(1, Math.min(n, parseInt(document.getElementById('split-parts-count').value, 10) || 2));
-        for (let i = 1; i < parts; i++) {
-          const idx = Math.floor((i * n) / parts) - 1;
-          if (idx >= 0 && idx < n - 1) breaks.add(idx);
+        for (let i = 0; i < parts; i++) {
+          const start = Math.floor((i * n) / parts);
+          const end = Math.floor(((i + 1) * n) / parts);
+          const slice = state.split.pages.slice(start, end).map((p) => p.id);
+          newRows.push({
+            id: `row-${state.split.nextRowId++}`,
+            name: `${baseName}_part${i + 1}.pdf`,
+            colorIndex: i % COLOR_PALETTE.length,
+            pageIds: slice,
+          });
         }
       } else if (state.split.mode === 'every') {
         const size = Math.max(1, parseInt(document.getElementById('split-every-x').value, 10) || 1);
-        for (let i = size - 1; i < n - 1; i += size) {
-          breaks.add(i);
+        let partNum = 1;
+        for (let i = 0; i < n; i += size) {
+          const slice = state.split.pages.slice(i, i + size).map((p) => p.id);
+          newRows.push({
+            id: `row-${state.split.nextRowId++}`,
+            name: `${baseName}_part${partNum}.pdf`,
+            colorIndex: (partNum - 1) % COLOR_PALETTE.length,
+            pageIds: slice,
+          });
+          partNum++;
         }
       }
 
-      state.split.breaks = breaks;
+      state.split.rows = newRows;
       renderSplitUI();
     }
 
@@ -1233,30 +1261,85 @@
       const raw = document.getElementById('split-range-text').value.trim();
       if (!raw || n === 0) return;
 
-      const breaks = new Set();
+      const baseName = stripPdfExt(state.split.name);
       const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
-      parts.forEach((part) => {
+      const newRows = [];
+
+      parts.forEach((part, idx) => {
         const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
         if (match) {
-          const endPage = parseInt(match[2] || match[1], 10);
-          if (endPage >= 1 && endPage < n) breaks.add(endPage - 1);
+          const startPage = Math.max(1, parseInt(match[1], 10));
+          const endPage = Math.min(n, parseInt(match[2] || match[1], 10));
+          if (startPage <= endPage) {
+            const pageIds = [];
+            for (let p = startPage; p <= endPage; p++) {
+              pageIds.push(state.split.pages[p - 1].id);
+            }
+            newRows.push({
+              id: `row-${state.split.nextRowId++}`,
+              name: `${baseName}_part${idx + 1}.pdf`,
+              colorIndex: idx % COLOR_PALETTE.length,
+              pageIds,
+            });
+          }
         }
       });
-      state.split.breaks = breaks;
-      renderSplitUI();
-    }
 
-    function toggleSplitBreak(pageIdx) {
-      if (state.split.breaks.has(pageIdx)) {
-        state.split.breaks.delete(pageIdx);
+      if (newRows.length > 0) {
+        state.split.rows = newRows;
+        renderSplitUI();
+        showBanner(`Created ${newRows.length} sub-PDF row${newRows.length === 1 ? '' : 's'} from custom ranges.`, 'info');
       } else {
-        state.split.breaks.add(pageIdx);
+        showBanner('No valid page ranges found. Example: 1-3, 4-5, 6-10', 'error');
       }
+    }
+
+    function addEmptySplitRow() {
+      if (state.split.pages.length === 0) return;
+      const baseName = stripPdfExt(state.split.name);
+      const nextNum = state.split.rows.length + 1;
+      state.split.rows.push({
+        id: `row-${state.split.nextRowId++}`,
+        name: `${baseName}_part${nextNum}.pdf`,
+        colorIndex: (nextNum - 1) % COLOR_PALETTE.length,
+        pageIds: [],
+      });
+      renderSplitUI();
+      showBanner('Added a new empty sub-PDF row. Drag pages into it to populate.', 'info');
+    }
+
+    function removeSplitRow(rowId) {
+      if (state.split.rows.length <= 1) {
+        showBanner('At least one sub-PDF row is required.', 'error');
+        return;
+      }
+      state.split.rows = state.split.rows.filter((r) => r.id !== rowId);
+      renderSplitUI();
+      showBanner('Removed sub-PDF row.', 'info');
+    }
+
+    function rotateSplitRow(rowId, delta) {
+      const row = state.split.rows.find((r) => r.id === rowId);
+      if (!row) return;
+      const pageMap = new Map(state.split.pages.map((p) => [p.id, p]));
+      row.pageIds.forEach((pid) => {
+        const p = pageMap.get(pid);
+        if (p) p.addedRotation = (p.addedRotation + delta) % 360;
+      });
       renderSplitUI();
     }
 
-    function splitRotatePage(idx, delta) {
-      state.split.pages[idx].addedRotation = (state.split.pages[idx].addedRotation + delta) % 360;
+    function splitRotatePage(pageId, delta) {
+      const page = state.split.pages.find((p) => p.id === pageId);
+      if (!page) return;
+      page.addedRotation = (page.addedRotation + delta) % 360;
+      renderSplitUI();
+    }
+
+    function splitRemovePageFromRow(rowId, pageId) {
+      const row = state.split.rows.find((r) => r.id === rowId);
+      if (!row) return;
+      row.pageIds = row.pageIds.filter((id) => id !== pageId);
       renderSplitUI();
     }
 
@@ -1267,17 +1350,38 @@
       renderSplitUI();
     }
 
-    function getSplitGroups() {
-      const groups = [];
-      let current = [];
-      state.split.pages.forEach((p, idx) => {
-        current.push(p);
-        if (state.split.breaks.has(idx) || idx === state.split.pages.length - 1) {
-          groups.push(current);
-          current = [];
-        }
+    function destroySplitSortables() {
+      if (state.split.rowSortable) {
+        state.split.rowSortable.destroy();
+        state.split.rowSortable = null;
+      }
+      state.split.pageSortables.forEach((s) => s.destroy());
+      state.split.pageSortables = [];
+    }
+
+    function updateSplitSummary() {
+      const listEl = document.getElementById('split-groups-list');
+      listEl.innerHTML = '';
+      document.getElementById('split-groups-count').textContent =
+        `${state.split.rows.length} row${state.split.rows.length === 1 ? '' : 's'}`;
+
+      state.split.rows.forEach((row, rIdx) => {
+        const color = COLOR_PALETTE[row.colorIndex % COLOR_PALETTE.length];
+        const summaryRow = document.createElement('div');
+        summaryRow.className = 'flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200';
+        summaryRow.innerHTML = `
+          <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
+          <span class="flex-1 min-w-0 text-xs font-medium text-slate-800 truncate">${row.name}</span>
+          <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">${row.pageIds.length}p</span>
+          <button type="button" onclick="downloadSingleSplitRow('${row.id}')" ${row.pageIds.length === 0 ? 'disabled' : ''} title="Download this sub-PDF"
+            class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-35 text-slate-600 transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          </button>
+        `;
+        listEl.appendChild(summaryRow);
       });
-      return groups;
     }
 
     function renderSplitUI() {
@@ -1285,95 +1389,189 @@
       document.getElementById('split-controls').classList.toggle('hidden', !hasPages);
       document.getElementById('split-grid-section').classList.toggle('hidden', !hasPages);
       document.getElementById('split-empty-state').classList.toggle('hidden', hasPages);
-      if (!hasPages) return;
+      if (!hasPages) {
+        destroySplitSortables();
+        return;
+      }
 
-      const groups = getSplitGroups();
-      const baseName = stripPdfExt(state.split.name);
+      updateSplitSummary();
 
-      // Summary List
-      document.getElementById('split-groups-count').textContent = `${groups.length} part${groups.length === 1 ? '' : 's'}`;
-      const listEl = document.getElementById('split-groups-list');
-      listEl.innerHTML = '';
+      const container = document.getElementById('split-rows-container');
+      container.innerHTML = '';
+      const pageMap = new Map(state.split.pages.map((p) => [p.id, p]));
 
-      groups.forEach((grp, gIdx) => {
-        const color = COLOR_PALETTE[gIdx % COLOR_PALETTE.length];
-        const defaultName = `${baseName}_part${gIdx + 1}.pdf`;
-        const currentName = state.split.groupNames[gIdx] || defaultName;
-        const firstP = grp[0].pageNumber;
-        const lastP = grp[grp.length - 1].pageNumber;
+      state.split.rows.forEach((row, rIdx) => {
+        const color = COLOR_PALETTE[row.colorIndex % COLOR_PALETTE.length];
+        const rowEl = document.createElement('div');
+        rowEl.dataset.rowId = row.id;
+        rowEl.className = 'bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden transition';
 
-        const row = document.createElement('div');
-        row.className = 'flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200';
-        row.innerHTML = `
-          <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
-          <input type="text" value="${currentName}"
-            onchange="state.split.groupNames[${gIdx}] = this.value.trim()"
-            class="flex-1 min-w-0 px-2 py-1 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500" />
-          <span class="text-[11px] text-slate-500 whitespace-nowrap">p.${firstP}${lastP !== firstP ? `-${lastP}` : ''}</span>
-          <button type="button" onclick="downloadSingleSplitPart(${gIdx})" title="Download this sub-PDF"
-            class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 text-slate-600 transition shrink-0">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-          </button>
+        rowEl.innerHTML = `
+          <!-- Row Header with Vertical Drag Handle -->
+          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 flex-1 min-w-[200px]">
+              <span class="row-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/70 transition" title="Drag to reorder sub-PDF row">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
+                  <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
+                  <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
+                </svg>
+              </span>
+              <span class="row-part-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 ${color.badge}">
+                Part ${rIdx + 1}
+              </span>
+              <input type="text" value="${row.name}"
+                onchange="renameSplitRow('${row.id}', this.value)"
+                class="no-drag flex-1 min-w-[140px] max-w-xs px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <span class="row-count-badge px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/70 text-slate-700 shrink-0">
+                ${row.pageIds.length} page${row.pageIds.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5 no-drag">
+              <button type="button" onclick="rotateSplitRow('${row.id}', -90)" title="Rotate all pages in row left"
+                class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 text-slate-600 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                </svg>
+              </button>
+              <button type="button" onclick="rotateSplitRow('${row.id}', 90)" title="Rotate all pages in row right"
+                class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 text-slate-600 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+                </svg>
+              </button>
+              <button type="button" onclick="downloadSingleSplitRow('${row.id}')" ${row.pageIds.length === 0 ? 'disabled' : ''}
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Download PDF
+              </button>
+              <button type="button" onclick="removeSplitRow('${row.id}')" title="Remove sub-PDF row"
+                class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Horizontal Drag-and-Drop Page Lane -->
+          <div class="split-row-lane p-3.5 flex items-stretch gap-3 overflow-x-auto min-h-[150px] bg-slate-50/40" data-row-id="${row.id}"></div>
         `;
-        listEl.appendChild(row);
+
+        const lane = rowEl.querySelector('.split-row-lane');
+        if (row.pageIds.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'lane-empty-hint flex-1 flex items-center justify-center border-2 border-dashed border-slate-200 rounded-xl p-6 text-xs text-slate-400 pointer-events-none';
+          empty.textContent = 'Drop pages here from another row';
+          lane.appendChild(empty);
+        } else {
+          row.pageIds.forEach((pid) => {
+            const page = pageMap.get(pid);
+            if (!page) return;
+            const card = document.createElement('div');
+            card.dataset.pageId = page.id;
+            card.className = 'w-[140px] sm:w-[150px] bg-white border border-slate-200 rounded-xl p-2 shadow-sm hover:shadow-md transition flex flex-col gap-1.5 shrink-0 cursor-grab active:cursor-grabbing select-none';
+            card.innerHTML = `
+              <div class="flex items-center justify-between text-[10px] font-semibold text-slate-500">
+                <span>p.${page.pageNumber}</span>
+                <span>${((page.addedRotation % 360) + 360) % 360}&deg;</span>
+              </div>
+              <div class="bg-slate-100 rounded-lg h-28 flex items-center justify-center overflow-hidden p-1">
+                <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
+                  class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white pointer-events-none"
+                  style="transform: rotate(${page.addedRotation}deg);" />
+              </div>
+              <div class="flex items-center justify-between gap-1 no-drag">
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="splitRotatePage('${page.id}', -90)" class="p-1 rounded-md bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate left">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                  </button>
+                  <button type="button" onclick="splitRotatePage('${page.id}', 90)" class="p-1 rounded-md bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate right">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+                    </svg>
+                  </button>
+                </div>
+                <button type="button" onclick="splitRemovePageFromRow('${row.id}', '${page.id}')" class="p-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 transition" title="Remove page">
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            `;
+            lane.appendChild(card);
+          });
+        }
+
+        container.appendChild(rowEl);
       });
 
-      // Grid with visual scissor dividers
-      const grid = document.getElementById('split-pages-grid');
-      grid.innerHTML = '';
+      initSplitSortables();
+    }
 
-      let currentGroupIdx = 0;
-      state.split.pages.forEach((page, idx) => {
-        const color = COLOR_PALETTE[currentGroupIdx % COLOR_PALETTE.length];
-        const card = document.createElement('div');
-        card.className = `w-[155px] sm:w-[170px] bg-white border-2 ${color.border} rounded-2xl p-2.5 shadow-sm flex flex-col gap-2 shrink-0`;
-        card.innerHTML = `
-          <div class="flex items-center justify-between gap-1">
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${color.badge}">Part ${currentGroupIdx + 1}</span>
-            <span class="text-[10px] font-semibold text-slate-500">p.${page.pageNumber}</span>
-          </div>
-          <div class="bg-slate-100 rounded-xl h-32 flex items-center justify-center overflow-hidden p-1.5">
-            <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
-              class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white"
-              style="transform: rotate(${page.addedRotation}deg);" />
-          </div>
-          <div class="flex items-center justify-center gap-1.5">
-            <button type="button" onclick="splitRotatePage(${idx}, -90)" class="p-1 rounded-lg bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate left">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-              </svg>
-            </button>
-            <button type="button" onclick="splitRotatePage(${idx}, 90)" class="p-1 rounded-lg bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate right">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
-              </svg>
-            </button>
-          </div>
-        `;
-        grid.appendChild(card);
+    function renameSplitRow(rowId, newName) {
+      const row = state.split.rows.find((r) => r.id === rowId);
+      if (!row) return;
+      row.name = newName.trim() || row.name;
+      updateSplitSummary();
+    }
 
-        // Scissor divider between cards
-        if (idx < state.split.pages.length - 1) {
-          const isSplit = state.split.breaks.has(idx);
-          const divider = document.createElement('button');
-          divider.type = 'button';
-          divider.title = isSplit ? 'Remove split here' : 'Split PDF here';
-          divider.onclick = () => toggleSplitBreak(idx);
-          divider.className = `mx-1.5 self-center w-8 h-28 rounded-xl border-2 border-dashed flex items-center justify-center transition shrink-0 ${
-            isSplit
-              ? 'border-violet-500 bg-violet-50 text-violet-700 shadow-sm'
-              : 'border-slate-200 hover:border-violet-400 text-slate-300 hover:text-violet-600'
-          }`;
-          divider.innerHTML = `
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z" />
-            </svg>
-          `;
-          grid.appendChild(divider);
-          if (isSplit) currentGroupIdx++;
-        }
+    /**
+     * Initialize vertical SortableJS for sub-PDF rows AND shared-group horizontal SortableJS
+     * for pages within/across rows (both using forceFallback: true and fallbackOnBody: true).
+     */
+    function initSplitSortables() {
+      destroySplitSortables();
+
+      const rowsContainer = document.getElementById('split-rows-container');
+      state.split.rowSortable = Sortable.create(rowsContainer, {
+        animation: 200,
+        handle: '.row-drag-handle',
+        forceFallback: true,
+        fallbackOnBody: true,
+        filter: 'button, input, .no-drag',
+        preventOnFilter: false,
+        ghostClass: 'sortable-ghost',
+        chosenClass: 'sortable-chosen',
+        dragClass: 'sortable-drag',
+        onEnd: () => {
+          const orderedIds = Array.from(rowsContainer.children).map((el) => el.dataset.rowId);
+          const rowMap = new Map(state.split.rows.map((r) => [r.id, r]));
+          state.split.rows = orderedIds.map((id) => rowMap.get(id)).filter(Boolean);
+          renderSplitUI();
+        },
+      });
+
+      const lanes = rowsContainer.querySelectorAll('.split-row-lane');
+      lanes.forEach((lane) => {
+        const s = Sortable.create(lane, {
+          group: 'split-pages-shared',
+          animation: 180,
+          forceFallback: true,
+          fallbackOnBody: true,
+          draggable: '[data-page-id]',
+          filter: 'button, input, .no-drag',
+          preventOnFilter: false,
+          ghostClass: 'sortable-ghost',
+          chosenClass: 'sortable-chosen',
+          dragClass: 'sortable-drag',
+          onEnd: () => {
+            // Sync every row's pageIds directly from the DOM after moving within or across rows
+            document.querySelectorAll('.split-row-lane').forEach((laneEl) => {
+              const rId = laneEl.dataset.rowId;
+              const row = state.split.rows.find((r) => r.id === rId);
+              if (!row) return;
+              row.pageIds = Array.from(laneEl.querySelectorAll('[data-page-id]')).map((el) => el.dataset.pageId);
+            });
+            renderSplitUI();
+          },
+        });
+        state.split.pageSortables.push(s);
       });
     }
 
@@ -1390,15 +1588,15 @@
       return outDoc.save();
     }
 
-    async function downloadSingleSplitPart(gIdx) {
-      const groups = getSplitGroups();
-      const grp = groups[gIdx];
-      if (!grp) return;
+    async function downloadSingleSplitRow(rowId) {
+      const row = state.split.rows.find((r) => r.id === rowId);
+      if (!row || row.pageIds.length === 0) return;
+      const pageMap = new Map(state.split.pages.map((p) => [p.id, p]));
+      const groupPages = row.pageIds.map((id) => pageMap.get(id)).filter(Boolean);
       try {
-        setProgress(true, `Exporting Part ${gIdx + 1}...`, 50);
-        const bytes = await buildSplitPartBytes(grp);
-        const baseName = stripPdfExt(state.split.name);
-        let name = state.split.groupNames[gIdx] || `${baseName}_part${gIdx + 1}.pdf`;
+        setProgress(true, `Exporting "${row.name}"...`, 50);
+        const bytes = await buildSplitPartBytes(groupPages);
+        let name = row.name.trim() || 'subpdf.pdf';
         if (!name.toLowerCase().endsWith('.pdf')) name += '.pdf';
         downloadBlob(new Blob([bytes], { type: 'application/pdf' }), name);
         setProgress(false);
@@ -1411,25 +1609,31 @@
     }
 
     async function downloadAllSplitZip() {
-      const groups = getSplitGroups();
-      if (groups.length === 0) return;
+      const pageMap = new Map(state.split.pages.map((p) => [p.id, p]));
+      const nonEmptyRows = state.split.rows.filter((r) => r.pageIds.length > 0);
+      if (nonEmptyRows.length === 0) {
+        showBanner('No pages available in any sub-PDF row to export.', 'error');
+        return;
+      }
       try {
         setProgress(true, 'Generating ZIP archive...', 10);
         const zip = new JSZip();
         const baseName = stripPdfExt(state.split.name);
 
-        for (let i = 0; i < groups.length; i++) {
-          const bytes = await buildSplitPartBytes(groups[i]);
-          let name = state.split.groupNames[i] || `${baseName}_part${i + 1}.pdf`;
+        for (let i = 0; i < nonEmptyRows.length; i++) {
+          const row = nonEmptyRows[i];
+          const groupPages = row.pageIds.map((id) => pageMap.get(id)).filter(Boolean);
+          const bytes = await buildSplitPartBytes(groupPages);
+          let name = row.name.trim() || `${baseName}_part${i + 1}.pdf`;
           if (!name.toLowerCase().endsWith('.pdf')) name += '.pdf';
           zip.file(name, bytes);
-          setProgress(true, `Packing part ${i + 1} of ${groups.length}...`, 10 + ((i + 1) / groups.length) * 75);
+          setProgress(true, `Packing "${name}" (${i + 1}/${nonEmptyRows.length})...`, 10 + ((i + 1) / nonEmptyRows.length) * 75);
         }
 
         const zipBlob = await zip.generateAsync({ type: 'blob' });
         downloadBlob(zipBlob, `${baseName}_split_pdfs.zip`);
         setProgress(false);
-        showBanner(`Downloaded ${groups.length} sub-PDFs as "${baseName}_split_pdfs.zip"!`, 'success');
+        showBanner(`Downloaded ${nonEmptyRows.length} sub-PDFs as "${baseName}_split_pdfs.zip"!`, 'success');
       } catch (err) {
         console.error(err);
         setProgress(false);
