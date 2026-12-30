@@ -12,8 +12,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <!-- pdf.js for rendering page thumbnails -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <!-- pdf-lib for merging and rotating PDFs client-side -->
+  <!-- pdf-lib for merging, splitting, and rotating PDFs client-side -->
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <!-- SortableJS for reliable drag-and-drop reordering in all browsers and sandboxed iframes -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+  <!-- JSZip for downloading split sub-PDFs as a single ZIP archive -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -33,24 +37,29 @@
     .preview-rotate {
       transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    /* Drag-and-drop visual states */
-    .card-dragging {
-      opacity: 0.45;
+    /* SortableJS drag states */
+    .sortable-ghost {
+      opacity: 0.35;
       transform: scale(0.97);
     }
-    .card-drag-over {
-      box-shadow: 0 0 0 2px #4f46e5, 0 10px 25px -5px rgba(79, 70, 229, 0.18);
-      transform: translateY(-2px);
+    .sortable-chosen {
+      box-shadow: 0 0 0 2px #4f46e5, 0 12px 28px -6px rgba(79, 70, 229, 0.25);
     }
+    .sortable-drag {
+      opacity: 0.95 !important;
+      cursor: grabbing !important;
+      z-index: 9999 !important;
+    }
+    /* Dropzone highlight */
     .dropzone-active {
       border-color: #4f46e5 !important;
       background-color: #eef2ff !important;
     }
-    .dropzone-active-emerald {
-      border-color: #059669 !important;
-      background-color: #ecfdf5 !important;
+    .dropzone-active-violet {
+      border-color: #7c3aed !important;
+      background-color: #f5f3ff !important;
     }
-    /* Custom subtle scrollbar */
+    /* Subtle scrollbar */
     ::-webkit-scrollbar {
       width: 8px;
       height: 8px;
@@ -71,220 +80,61 @@
 
   <!-- Header -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <!-- Brand -->
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-          <!-- Stacked document icon -->
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
           </svg>
         </div>
         <div>
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">PDF Merger &amp; Page Organizer</h1>
-          <p class="text-xs sm:text-sm text-slate-500">Combine, reorder, and rotate pages from two PDFs seamlessly.</p>
+          <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-tight">PDF Merger &amp; Organizer</h1>
+          <p class="text-xs text-slate-500">Combine unlimited PDFs, reorder, rotate, or split into sub-PDFs.</p>
         </div>
       </div>
 
+      <!-- Mode Tab Switcher -->
+      <nav aria-label="Workspace mode" class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 self-start md:self-auto">
+        <button id="tab-merge" type="button" onclick="switchTab('merge')"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16m-7 6h7" />
+          </svg>
+          Merge &amp; Organize
+        </button>
+        <button id="tab-split" type="button" onclick="switchTab('split')"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z" />
+          </svg>
+          Split / Divide PDF
+        </button>
+      </nav>
+
       <!-- Privacy Badge -->
-      <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium self-start sm:self-auto">
+      <div class="hidden lg:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium shrink-0">
         <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
         </svg>
-        <span>Files stay on your device — processed locally in your browser</span>
+        <span>100% client-side</span>
       </div>
     </div>
   </header>
 
   <!-- Main Content -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
 
-    <!-- Upload Slots Grid -->
-    <section aria-label="PDF Upload Slots" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-      <!-- PDF 1 Upload Slot (Indigo) -->
-      <div id="dropzone-1" class="relative bg-white border-2 border-dashed border-slate-300 rounded-2xl p-5 transition-all hover:border-indigo-400 group">
-        <input id="file-input-1" type="file" accept="application/pdf,.pdf" class="hidden" />
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <div class="flex items-center gap-2">
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700">
-              PDF 1
-            </span>
-            <span id="pdf1-count-badge" class="hidden text-xs font-medium text-slate-500"></span>
-          </div>
-          <div id="pdf1-actions" class="hidden flex items-center gap-1.5">
-            <button type="button" onclick="triggerFileInput(1)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
-              Replace
-            </button>
-            <button type="button" onclick="clearPdf(1)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
-              Clear
-            </button>
-          </div>
-        </div>
-
-        <!-- Empty Upload Prompt -->
-        <div id="pdf1-empty" onclick="triggerFileInput(1)" class="cursor-pointer py-4 flex flex-col items-center text-center">
-          <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3 group-hover:scale-105 transition">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-          </div>
-          <p class="text-sm font-semibold text-slate-800">Drop PDF 1 here, or <span class="text-indigo-600 underline underline-offset-2">browse</span></p>
-          <p class="text-xs text-slate-500 mt-1">Accepts any page length &bull; Preserves original orientation</p>
-        </div>
-
-        <!-- Loaded File Info -->
-        <div id="pdf1-loaded" class="hidden py-2 flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <p id="pdf1-name" class="text-sm font-semibold text-slate-900 truncate"></p>
-            <p id="pdf1-meta" class="text-xs text-slate-500"></p>
-          </div>
-        </div>
-      </div>
-
-      <!-- PDF 2 Upload Slot (Emerald) -->
-      <div id="dropzone-2" class="relative bg-white border-2 border-dashed border-slate-300 rounded-2xl p-5 transition-all hover:border-emerald-400 group">
-        <input id="file-input-2" type="file" accept="application/pdf,.pdf" class="hidden" />
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <div class="flex items-center gap-2">
-            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
-              PDF 2
-            </span>
-            <span id="pdf2-count-badge" class="hidden text-xs font-medium text-slate-500"></span>
-          </div>
-          <div id="pdf2-actions" class="hidden flex items-center gap-1.5">
-            <button type="button" onclick="triggerFileInput(2)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
-              Replace
-            </button>
-            <button type="button" onclick="clearPdf(2)" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
-              Clear
-            </button>
-          </div>
-        </div>
-
-        <!-- Empty Upload Prompt -->
-        <div id="pdf2-empty" onclick="triggerFileInput(2)" class="cursor-pointer py-4 flex flex-col items-center text-center">
-          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-105 transition">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-          </div>
-          <p class="text-sm font-semibold text-slate-800">Drop PDF 2 here, or <span class="text-emerald-600 underline underline-offset-2">browse</span></p>
-          <p class="text-xs text-slate-500 mt-1">Accepts any page length &bull; Preserves original orientation</p>
-        </div>
-
-        <!-- Loaded File Info -->
-        <div id="pdf2-loaded" class="hidden py-2 flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-          </div>
-          <div class="min-w-0 flex-1">
-            <p id="pdf2-name" class="text-sm font-semibold text-slate-900 truncate"></p>
-            <p id="pdf2-meta" class="text-xs text-slate-500"></p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Toolbar & Export Bar (visible when at least 1 PDF is loaded) -->
-    <section id="toolbar-section" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-4">
-      <!-- Top row: Bulk arrangement & rotation actions -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <!-- Rotation bulk controls -->
-          <div class="inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1">
-            <button type="button" onclick="rotateAll(-90)" title="Rotate all pages 90° left" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-              </svg>
-              Rotate All Left
-            </button>
-            <button type="button" onclick="rotateAll(90)" title="Rotate all pages 90° right" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
-              Rotate All Right
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
-              </svg>
-            </button>
-            <button type="button" onclick="resetAllRotations()" title="Reset all rotations to 0°" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white hover:shadow-sm transition">
-              Reset Rotations
-            </button>
-          </div>
-
-          <!-- Arrange bulk controls -->
-          <div class="inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1">
-            <button type="button" onclick="sortBySource()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
-              Sort (1 then 2)
-            </button>
-            <button type="button" onclick="interleavePages()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
-              Interleave (1, 2, 1, 2)
-            </button>
-            <button type="button" onclick="reverseOrder()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
-              Reverse
-            </button>
-          </div>
-
-          <!-- Restore / Reset Order -->
-          <button id="restore-btn" type="button" onclick="restoreRemovedPages()" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span id="restore-btn-text">Restore Removed</span>
-          </button>
-        </div>
-
-        <!-- Live Summary -->
-        <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
-          <span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-            PDF 1: <strong id="summary-pdf1">0</strong>
-          </span>
-          <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100">
-            PDF 2: <strong id="summary-pdf2">0</strong>
-          </span>
-          <span class="px-2.5 py-1 rounded-full bg-slate-900 text-white">
-            Output: <strong id="summary-total">0</strong> pages
-          </span>
-        </div>
-      </div>
-
-      <!-- Bottom row: Filename input + Merge & Download button -->
-      <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-2 flex-1 max-w-md">
-          <label for="output-filename" class="text-xs font-semibold text-slate-600 whitespace-nowrap">Output filename:</label>
-          <input id="output-filename" type="text" value="merged.pdf" placeholder="merged.pdf"
-            class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
-        </div>
-
-        <button id="export-btn" type="button" onclick="exportMergedPdf()"
-          class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm hover:shadow transition">
-          <svg id="export-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <svg id="export-spinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-          <span id="export-btn-text">Merge &amp; Download PDF</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- Notification / Status Banner -->
+    <!-- Global Status Banner (Never uses alert/confirm) -->
     <div id="status-banner" class="hidden rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 transition-all">
-      <div class="flex items-center gap-2.5">
-        <span id="status-message"></span>
-      </div>
-      <button type="button" onclick="hideBanner()" class="text-current opacity-70 hover:opacity-100 text-lg leading-none">&times;</button>
+      <span id="status-message"></span>
+      <button type="button" onclick="hideBanner()" class="text-current opacity-70 hover:opacity-100 text-lg leading-none px-1">&times;</button>
     </div>
 
-    <!-- Loading Progress Indicator -->
+    <!-- Global Progress Bar -->
     <div id="loading-bar-wrap" class="hidden bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
       <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-2">
-        <span id="loading-label">Rendering pages...</span>
+        <span id="loading-label">Processing...</span>
         <span id="loading-percent">0%</span>
       </div>
       <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -292,33 +142,302 @@
       </div>
     </div>
 
-    <!-- Empty Workspace State -->
-    <section id="empty-workspace" class="bg-white border border-slate-200 rounded-2xl p-10 sm:p-14 text-center">
-      <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
-        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-        </svg>
-      </div>
-      <h2 class="text-base sm:text-lg font-semibold text-slate-800">Ready to organize your PDFs</h2>
-      <p class="text-sm text-slate-500 max-w-md mx-auto mt-1.5">
-        Upload <strong>PDF 1</strong> and/or <strong>PDF 2</strong> above to preview all pages. Drag and drop cards to interleave them, rotate individual pages, remove extras, and export one clean PDF.
-      </p>
-    </section>
+    <!-- ============================================================ -->
+    <!-- TAB 1: MERGE & ORGANIZE (UNLIMITED PDFs)                     -->
+    <!-- ============================================================ -->
+    <div id="panel-merge" class="space-y-5">
 
-    <!-- Combined Interactive Page Grid -->
-    <section id="workspace-section" class="hidden space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-slate-700">Page Workspace <span class="font-normal text-slate-400">&bull; Drag cards to reorder</span></h2>
-      </div>
-      <div id="pages-grid" class="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"></div>
-    </section>
+      <!-- Prominent Multi-File Upload Zone -->
+      <section aria-label="Add PDF Files">
+        <div id="merge-dropzone"
+          class="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-6 sm:p-7 text-center transition-all hover:border-indigo-400 cursor-pointer group">
+          <input id="merge-file-input" type="file" accept="application/pdf,.pdf" multiple class="hidden" />
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            </div>
+            <div class="text-center sm:text-left">
+              <p class="text-sm sm:text-base font-semibold text-slate-900">
+                Drop any number of PDFs here, or <span class="text-indigo-600 underline underline-offset-2">Add PDF Files</span>
+              </p>
+              <p class="text-xs text-slate-500 mt-1">
+                Select 1, 2, 5, 10+ PDFs at once &bull; Add more anytime without losing your current order &bull; Preserves original orientation
+              </p>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); triggerMergeInput();"
+              class="sm:ml-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Add PDF Files
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Loaded Files Strip / Bar -->
+      <section id="loaded-files-section" class="hidden bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Loaded Source PDFs</h2>
+            <span id="loaded-files-count" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">0 files</span>
+          </div>
+          <button id="clear-filter-btn" type="button" onclick="setSourceFilter(null)"
+            class="hidden text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition">
+            Show all files
+          </button>
+        </div>
+        <div id="loaded-files-strip" class="flex flex-wrap gap-2.5"></div>
+      </section>
+
+      <!-- Merge Toolbar & Export Bar -->
+      <section id="merge-toolbar" class="hidden bg-white border border-slate-200 rounded-2xl shadow-sm p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Rotation Controls -->
+            <div class="inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1">
+              <button type="button" onclick="mergeRotateAll(-90)" title="Rotate all pages 90° left"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                </svg>
+                Rotate All Left
+              </button>
+              <button type="button" onclick="mergeRotateAll(90)" title="Rotate all pages 90° right"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
+                Rotate All Right
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+                </svg>
+              </button>
+              <button type="button" onclick="mergeResetRotations()"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white hover:shadow-sm transition">
+                Reset Rotations
+              </button>
+            </div>
+
+            <!-- Order Controls -->
+            <div class="inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1">
+              <button type="button" onclick="mergeResetOrder()" title="Group pages by loaded file order"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
+                Reset Order
+              </button>
+              <button type="button" onclick="mergeReverseOrder()"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">
+                Reverse
+              </button>
+            </div>
+
+            <!-- Restore Removed -->
+            <button id="merge-restore-btn" type="button" onclick="mergeRestoreRemoved()"
+              class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span id="merge-restore-text">Restore Removed</span>
+            </button>
+
+            <!-- Clear All -->
+            <button type="button" onclick="mergeClearAll()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition">
+              Clear All
+            </button>
+          </div>
+
+          <!-- Total Counter -->
+          <div class="flex items-center gap-2 text-xs font-medium">
+            <span class="px-3 py-1 rounded-full bg-slate-900 text-white">
+              Output: <strong id="merge-total-pages">0</strong> pages
+            </span>
+          </div>
+        </div>
+
+        <!-- Filename + Export -->
+        <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-1 max-w-md">
+            <label for="merge-output-filename" class="text-xs font-semibold text-slate-600 whitespace-nowrap">Output filename:</label>
+            <input id="merge-output-filename" type="text" value="merged.pdf" placeholder="merged.pdf"
+              class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" />
+          </div>
+
+          <button id="merge-export-btn" type="button" onclick="exportMergedPdf()"
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm hover:shadow transition">
+            <svg id="merge-export-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <svg id="merge-export-spinner" class="hidden w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="merge-export-text">Merge &amp; Download PDF</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Empty State -->
+      <section id="merge-empty-state" class="bg-white border border-slate-200 rounded-2xl p-10 sm:p-14 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+          </svg>
+        </div>
+        <h2 class="text-base sm:text-lg font-semibold text-slate-800">No PDFs loaded yet</h2>
+        <p class="text-sm text-slate-500 max-w-md mx-auto mt-1.5">
+          Upload multiple PDF files above to preview all pages. Drag any card by its thumbnail or 6-dot grip icon to reorder, rotate individual pages, remove extras, and export one clean PDF.
+        </p>
+      </section>
+
+      <!-- Unified Draggable Page Grid -->
+      <section id="merge-workspace-section" class="hidden space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-slate-700">
+            Page Workspace <span class="font-normal text-slate-400">&bull; Drag cards by thumbnail or grip handle to reorder</span>
+          </h2>
+          <span id="merge-filter-indicator" class="hidden text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full"></span>
+        </div>
+        <div id="merge-pages-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"></div>
+      </section>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- TAB 2: SPLIT / DIVIDE PDF                                    -->
+    <!-- ============================================================ -->
+    <div id="panel-split" class="hidden space-y-5">
+
+      <!-- Split Source Picker -->
+      <section class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">1. Choose a PDF to Divide</h2>
+            <p class="text-xs text-slate-500">Upload a PDF file or pick any PDF already loaded in the Merge tab.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="split-source-select" onchange="loadSplitFromMergeSource(this.value)"
+              class="hidden px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500">
+              <option value="">Pick from Merge tab...</option>
+            </select>
+            <button type="button" onclick="triggerSplitInput()"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              Upload PDF to Split
+            </button>
+            <input id="split-file-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+          </div>
+        </div>
+
+        <div id="split-dropzone" onclick="triggerSplitInput()"
+          class="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center cursor-pointer hover:border-violet-400 transition">
+          <p id="split-file-label" class="text-xs sm:text-sm text-slate-500">
+            Drop a PDF here to divide it into multiple sub-PDFs
+          </p>
+        </div>
+      </section>
+
+      <!-- Split Controls & Live Sub-PDF Summary -->
+      <section id="split-controls" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Left: Mode Selector -->
+        <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">2. Divide Method</h2>
+            <div class="inline-flex items-center rounded-xl bg-slate-100 p-1 gap-1">
+              <button type="button" onclick="splitRotateAll(-90)" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">Rotate All Left</button>
+              <button type="button" onclick="splitRotateAll(90)" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-700 hover:bg-white hover:shadow-sm transition">Rotate All Right</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button id="split-mode-equal" type="button" onclick="setSplitMode('equal')"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-violet-50 text-violet-700 border-violet-300">
+              N Equal Parts
+            </button>
+            <button id="split-mode-every" type="button" onclick="setSplitMode('every')"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
+              Every X Pages
+            </button>
+            <button id="split-mode-custom" type="button" onclick="setSplitMode('custom')"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
+              Custom Ranges / Scissors
+            </button>
+          </div>
+
+          <!-- Mode Inputs -->
+          <div id="split-input-equal" class="flex flex-wrap items-center gap-3 pt-1">
+            <label for="split-parts-count" class="text-xs font-semibold text-slate-600">Number of sub-PDFs:</label>
+            <input id="split-parts-count" type="number" min="2" max="100" value="2" oninput="applySplitPreset()"
+              class="w-24 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
+            <span class="text-xs text-slate-500">Divides pages as evenly as possible.</span>
+          </div>
+
+          <div id="split-input-every" class="hidden flex flex-wrap items-center gap-3 pt-1">
+            <label for="split-every-x" class="text-xs font-semibold text-slate-600">Pages per sub-PDF:</label>
+            <input id="split-every-x" type="number" min="1" max="500" value="2" oninput="applySplitPreset()"
+              class="w-24 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
+            <span class="text-xs text-slate-500">Creates a new PDF every X pages.</span>
+          </div>
+
+          <div id="split-input-custom" class="hidden space-y-2 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <label for="split-range-text" class="text-xs font-semibold text-slate-600">Custom ranges:</label>
+              <input id="split-range-text" type="text" placeholder="e.g. 1-3, 4-5, 6-10"
+                class="flex-1 min-w-[180px] px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <button type="button" onclick="applyCustomRanges()"
+                class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+                Apply
+              </button>
+            </div>
+            <p class="text-xs text-slate-500">Or click the <strong>scissor divider buttons</strong> between any two pages below to toggle a split point.</p>
+          </div>
+        </div>
+
+        <!-- Right: Live Sub-PDF Summary & ZIP Export -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900">Output Sub-PDFs</h2>
+            <span id="split-groups-count" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-100 text-violet-700">0 parts</span>
+          </div>
+          <div id="split-groups-list" class="space-y-2 max-h-56 overflow-y-auto pr-1 flex-1"></div>
+          <button id="split-zip-btn" type="button" onclick="downloadAllSplitZip()"
+            class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download All as ZIP
+          </button>
+        </div>
+      </section>
+
+      <!-- Split Page Grid with Scissor Dividers -->
+      <section id="split-grid-section" class="hidden space-y-3">
+        <h2 class="text-sm font-semibold text-slate-700">
+          Page Preview <span class="font-normal text-slate-400">&bull; Click the scissors icon between pages to split or merge groups</span>
+        </h2>
+        <div id="split-pages-grid" class="flex flex-wrap items-stretch gap-y-4"></div>
+      </section>
+
+      <!-- Split Empty State -->
+      <section id="split-empty-state" class="bg-white border border-slate-200 rounded-2xl p-10 sm:p-14 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-violet-50 text-violet-400 flex items-center justify-center mx-auto mb-4">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z" />
+          </svg>
+        </div>
+        <h2 class="text-base sm:text-lg font-semibold text-slate-800">Divide any PDF into multiple sub-PDFs</h2>
+        <p class="text-sm text-slate-500 max-w-md mx-auto mt-1.5">
+          Upload a PDF above (or pick one from the Merge tab) to split it into equal parts, fixed page chunks, or custom ranges with visual scissor dividers.
+        </p>
+      </section>
+    </div>
 
   </main>
 
   <!-- Footer -->
   <footer class="border-t border-slate-200 bg-white mt-auto">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
-      100% client-side PDF processing powered by <strong>pdf.js</strong> &amp; <strong>pdf-lib</strong>. No files are ever uploaded.
+      100% client-side PDF processing powered by <strong>pdf.js</strong>, <strong>pdf-lib</strong>, <strong>SortableJS</strong> &amp; <strong>JSZip</strong>. No files are ever uploaded.
     </div>
   </footer>
 
@@ -327,27 +446,67 @@
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     /**
+     * Rich color palette assigned cyclically to loaded source PDFs and split groups
+     */
+    const COLOR_PALETTE = [
+      { dot: 'bg-indigo-500', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200', ring: 'ring-indigo-500', border: 'border-indigo-400' },
+      { dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', ring: 'ring-emerald-500', border: 'border-emerald-400' },
+      { dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-700 border-amber-200', ring: 'ring-amber-500', border: 'border-amber-400' },
+      { dot: 'bg-rose-500', badge: 'bg-rose-50 text-rose-700 border-rose-200', ring: 'ring-rose-500', border: 'border-rose-400' },
+      { dot: 'bg-sky-500', badge: 'bg-sky-50 text-sky-700 border-sky-200', ring: 'ring-sky-500', border: 'border-sky-400' },
+      { dot: 'bg-violet-500', badge: 'bg-violet-50 text-violet-700 border-violet-200', ring: 'ring-violet-500', border: 'border-violet-400' },
+      { dot: 'bg-teal-500', badge: 'bg-teal-50 text-teal-700 border-teal-200', ring: 'ring-teal-500', border: 'border-teal-400' },
+      { dot: 'bg-fuchsia-500', badge: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200', ring: 'ring-fuchsia-500', border: 'border-fuchsia-400' },
+      { dot: 'bg-orange-500', badge: 'bg-orange-50 text-orange-700 border-orange-200', ring: 'ring-orange-500', border: 'border-orange-400' },
+      { dot: 'bg-cyan-500', badge: 'bg-cyan-50 text-cyan-700 border-cyan-200', ring: 'ring-cyan-500', border: 'border-cyan-400' },
+    ];
+
+    /**
      * Application State
      */
     const state = {
-      pdfs: {
-        1: { name: '', bytes: null, pageCount: 0 },
-        2: { name: '', bytes: null, pageCount: 0 },
+      activeTab: 'merge',
+      // Merge & Organize (unlimited PDFs)
+      nextSourceId: 1,
+      sources: [],      // [{ id, name, size, pageCount, bytes, colorIndex }]
+      pages: [],        // [{ id, sourceId, pageIndex, pageNumber, baseRotation, addedRotation, width, height, thumbnailUrl }]
+      removedPages: [], // Removed pages kept for instant restore
+      filterSourceId: null,
+      sortableInstance: null,
+
+      // Split / Divide PDF
+      split: {
+        name: '',
+        bytes: null,
+        pages: [],      // [{ pageIndex, pageNumber, baseRotation, addedRotation, width, height, thumbnailUrl }]
+        breaks: new Set(), // Set of 0-based page indices AFTER which a split occurs
+        mode: 'equal',
+        groupNames: {}, // groupIndex -> custom filename
       },
-      // Active ordered array of page objects displayed in the workspace
-      // Each object: { id, source, pageIndex, pageNumber, baseRotation, addedRotation, width, height, thumbnailUrl }
-      pages: [],
-      // Removed pages stored so users can restore them anytime
-      removedPages: [],
-      dragSourceIndex: null,
     };
 
-    // Helper: Trigger hidden file input
-    function triggerFileInput(slot) {
-      document.getElementById(`file-input-${slot}`).click();
+    // =========================================================================
+    // UI HELPERS
+    // =========================================================================
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const isMerge = tab === 'merge';
+      document.getElementById('panel-merge').classList.toggle('hidden', !isMerge);
+      document.getElementById('panel-split').classList.toggle('hidden', isMerge);
+
+      const mergeBtn = document.getElementById('tab-merge');
+      const splitBtn = document.getElementById('tab-split');
+      if (isMerge) {
+        mergeBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
+        splitBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+      } else {
+        splitBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-violet-700 shadow-sm';
+        mergeBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+        refreshSplitSourceSelect();
+      }
     }
 
-    // Helper: Show notification banner (never uses alert/confirm)
     function showBanner(message, type = 'info') {
       const banner = document.getElementById('status-banner');
       const msgEl = document.getElementById('status-message');
@@ -367,7 +526,6 @@
       document.getElementById('status-banner').classList.add('hidden');
     }
 
-    // Helper: Update progress bar
     function setProgress(visible, label = '', percent = 0) {
       const wrap = document.getElementById('loading-bar-wrap');
       if (!visible) {
@@ -380,173 +538,16 @@
       document.getElementById('loading-progress').style.width = `${Math.min(100, Math.max(0, percent))}%`;
     }
 
-    // Helper: Format file size nicely
-    function formatBytes(bytes) {
-      if (!bytes) return '0 B';
-      const k = 1024;
-      const sizes = ['B', 'KB', 'MB', 'GB'];
-      const i = Math.floor(Math.log(bytes) / Math.log(k));
-      return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+    function truncateName(name, max = 20) {
+      if (!name) return '';
+      if (name.length <= max) return name;
+      return `${name.slice(0, max - 3)}...`;
     }
 
-    // Setup drag-and-drop & file input listeners for both upload slots
-    [1, 2].forEach((slot) => {
-      const input = document.getElementById(`file-input-${slot}`);
-      const dropzone = document.getElementById(`dropzone-${slot}`);
-      const activeClass = slot === 1 ? 'dropzone-active' : 'dropzone-active-emerald';
-
-      input.addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
-        if (file) handleFileLoad(slot, file);
-        input.value = '';
-      });
-
-      dropzone.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        dropzone.classList.add(activeClass);
-      });
-
-      dropzone.addEventListener('dragleave', () => {
-        dropzone.classList.remove(activeClass);
-      });
-
-      dropzone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropzone.classList.remove(activeClass);
-        const file = e.dataTransfer.files?.[0];
-        if (file) handleFileLoad(slot, file);
-      });
-    });
-
-    /**
-     * Load a PDF file into slot 1 or 2, extract page metadata, and render thumbnails via pdf.js
-     */
-    async function handleFileLoad(slot, file) {
-      hideBanner();
-      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-        showBanner('Please select a valid PDF file.', 'error');
-        return;
-      }
-
-      try {
-        setProgress(true, `Reading PDF ${slot} (${file.name})...`, 5);
-        const arrayBuffer = await file.arrayBuffer();
-        const bytesCopy = new Uint8Array(arrayBuffer.slice(0));
-
-        // Load with pdf.js to render thumbnails
-        const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
-        const numPages = pdfDoc.numPages;
-
-        // Also inspect page base rotations using pdf-lib for exact orientation preservation
-        const pdfLibDoc = await PDFLib.PDFDocument.load(bytesCopy.slice(0), { ignoreEncryption: true });
-        const pdfLibPages = pdfLibDoc.getPages();
-
-        // Remove previous pages from this slot before inserting new ones
-        state.pages = state.pages.filter((p) => p.source !== slot);
-        state.removedPages = state.removedPages.filter((p) => p.source !== slot);
-
-        state.pdfs[slot] = {
-          name: file.name,
-          bytes: bytesCopy,
-          pageCount: numPages,
-        };
-
-        const newPages = [];
-        const offscreenCanvas = document.createElement('canvas');
-        const ctx = offscreenCanvas.getContext('2d');
-
-        for (let i = 1; i <= numPages; i++) {
-          const page = await pdfDoc.getPage(i);
-          const libPage = pdfLibPages[i - 1];
-          const baseRotation = ((libPage.getRotation().angle || 0) % 360 + 360) % 360;
-
-          // Render thumbnail at a crisp, fast resolution
-          const baseViewport = page.getViewport({ scale: 1 });
-          const targetMaxDim = 320;
-          const scale = targetMaxDim / Math.max(baseViewport.width, baseViewport.height);
-          const viewport = page.getViewport({ scale });
-
-          offscreenCanvas.width = viewport.width;
-          offscreenCanvas.height = viewport.height;
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
-
-          await page.render({ canvasContext: ctx, viewport }).promise;
-          const thumbnailUrl = offscreenCanvas.toDataURL('image/jpeg', 0.82);
-
-          newPages.push({
-            id: `${slot}-${i}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            source: slot,
-            pageIndex: i - 1,
-            pageNumber: i,
-            baseRotation,
-            addedRotation: 0,
-            width: baseViewport.width,
-            height: baseViewport.height,
-            thumbnailUrl,
-          });
-
-          setProgress(true, `Rendering PDF ${slot}: page ${i} of ${numPages}...`, (i / numPages) * 100);
-        }
-
-        // Insert new pages: if slot 1, prepend; if slot 2, append
-        if (slot === 1) {
-          state.pages = [...newPages, ...state.pages];
-        } else {
-          state.pages = [...state.pages, ...newPages];
-        }
-
-        updateSlotUI(slot, file.name, file.size, numPages);
-        renderWorkspace();
-        setProgress(false);
-        showBanner(`Loaded PDF ${slot} ("${file.name}") with ${numPages} page${numPages === 1 ? '' : 's'}.`, 'success');
-      } catch (err) {
-        console.error(err);
-        setProgress(false);
-        showBanner(`Could not load PDF ${slot}. Make sure it is a valid, unencrypted PDF.`, 'error');
-      }
+    function stripPdfExt(name) {
+      return name.replace(/\.pdf$/i, '') || 'document';
     }
 
-    /**
-     * Update upload card UI for slot 1 or 2
-     */
-    function updateSlotUI(slot, name = '', size = 0, pageCount = 0) {
-      const emptyEl = document.getElementById(`pdf${slot}-empty`);
-      const loadedEl = document.getElementById(`pdf${slot}-loaded`);
-      const actionsEl = document.getElementById(`pdf${slot}-actions`);
-      const badgeEl = document.getElementById(`pdf${slot}-count-badge`);
-
-      if (!name) {
-        emptyEl.classList.remove('hidden');
-        loadedEl.classList.add('hidden');
-        actionsEl.classList.add('hidden');
-        badgeEl.classList.add('hidden');
-      } else {
-        emptyEl.classList.add('hidden');
-        loadedEl.classList.remove('hidden');
-        actionsEl.classList.remove('hidden');
-        badgeEl.classList.remove('hidden');
-        badgeEl.textContent = `${pageCount} page${pageCount === 1 ? '' : 's'}`;
-        document.getElementById(`pdf${slot}-name`).textContent = name;
-        document.getElementById(`pdf${slot}-meta`).textContent = `${formatBytes(size)} • ${pageCount} page${pageCount === 1 ? '' : 's'}`;
-      }
-    }
-
-    /**
-     * Clear a loaded PDF from slot 1 or 2
-     */
-    function clearPdf(slot) {
-      state.pdfs[slot] = { name: '', bytes: null, pageCount: 0 };
-      state.pages = state.pages.filter((p) => p.source !== slot);
-      state.removedPages = state.removedPages.filter((p) => p.source !== slot);
-      updateSlotUI(slot);
-      renderWorkspace();
-      showBanner(`Cleared PDF ${slot}.`, 'info');
-    }
-
-    /**
-     * Compute effective orientation label considering user's added rotation
-     */
     function getOrientationLabel(page) {
       const isRotated90 = Math.abs(page.addedRotation % 180) === 90;
       const effW = isRotated90 ? page.height : page.width;
@@ -554,132 +555,284 @@
       return effW > effH ? 'Landscape' : 'Portrait';
     }
 
-    /**
-     * Render the combined page grid and update summary counters
-     */
-    function renderWorkspace() {
-      const hasAnyLoaded = state.pdfs[1].bytes || state.pdfs[2].bytes;
-      const toolbar = document.getElementById('toolbar-section');
-      const emptyWorkspace = document.getElementById('empty-workspace');
-      const workspaceSection = document.getElementById('workspace-section');
-      const grid = document.getElementById('pages-grid');
+    function getSourceById(sourceId) {
+      return state.sources.find((s) => s.id === sourceId);
+    }
 
-      if (!hasAnyLoaded) {
-        toolbar.classList.add('hidden');
-        workspaceSection.classList.add('hidden');
-        emptyWorkspace.classList.remove('hidden');
+    // =========================================================================
+    // TAB 1: MERGE & ORGANIZE (UNLIMITED PDFs)
+    // =========================================================================
+
+    function triggerMergeInput() {
+      document.getElementById('merge-file-input').click();
+    }
+
+    // Wire up multi-file upload & drag-and-drop
+    (function setupMergeUpload() {
+      const dropzone = document.getElementById('merge-dropzone');
+      const input = document.getElementById('merge-file-input');
+
+      dropzone.addEventListener('click', () => input.click());
+
+      input.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length) await handleMultipleMergeFiles(files);
+        input.value = '';
+      });
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dropzone-active');
+      });
+
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dropzone-active');
+      });
+
+      dropzone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dropzone-active');
+        const files = Array.from(e.dataTransfer.files || []).filter(
+          (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+        );
+        if (files.length === 0) {
+          showBanner('Please drop valid PDF files.', 'error');
+          return;
+        }
+        await handleMultipleMergeFiles(files);
+      });
+    })();
+
+    /**
+     * Load any number of PDF files and append their pages without disturbing existing order.
+     */
+    async function handleMultipleMergeFiles(files) {
+      hideBanner();
+      let addedFilesCount = 0;
+      let addedPagesCount = 0;
+
+      for (let fIdx = 0; fIdx < files.length; fIdx++) {
+        const file = files[fIdx];
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) continue;
+
+        try {
+          setProgress(true, `Reading "${file.name}" (${fIdx + 1}/${files.length})...`, 5);
+          const arrayBuffer = await file.arrayBuffer();
+          const bytesCopy = new Uint8Array(arrayBuffer.slice(0));
+
+          const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+          const numPages = pdfDoc.numPages;
+
+          const pdfLibDoc = await PDFLib.PDFDocument.load(bytesCopy.slice(0), { ignoreEncryption: true });
+          const pdfLibPages = pdfLibDoc.getPages();
+
+          const sourceId = state.nextSourceId++;
+          const colorIndex = state.sources.length % COLOR_PALETTE.length;
+
+          state.sources.push({
+            id: sourceId,
+            name: file.name,
+            size: file.size,
+            pageCount: numPages,
+            bytes: bytesCopy,
+            colorIndex,
+          });
+
+          const offscreenCanvas = document.createElement('canvas');
+          const ctx = offscreenCanvas.getContext('2d');
+
+          for (let i = 1; i <= numPages; i++) {
+            const page = await pdfDoc.getPage(i);
+            const libPage = pdfLibPages[i - 1];
+            const baseRotation = ((libPage.getRotation().angle || 0) % 360 + 360) % 360;
+
+            const baseViewport = page.getViewport({ scale: 1 });
+            const scale = 300 / Math.max(baseViewport.width, baseViewport.height);
+            const viewport = page.getViewport({ scale });
+
+            offscreenCanvas.width = viewport.width;
+            offscreenCanvas.height = viewport.height;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+            const thumbnailUrl = offscreenCanvas.toDataURL('image/jpeg', 0.8);
+
+            state.pages.push({
+              id: `p-${sourceId}-${i}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              sourceId,
+              pageIndex: i - 1,
+              pageNumber: i,
+              baseRotation,
+              addedRotation: 0,
+              width: baseViewport.width,
+              height: baseViewport.height,
+              thumbnailUrl,
+            });
+
+            addedPagesCount++;
+            setProgress(
+              true,
+              `Rendering "${file.name}" (${fIdx + 1}/${files.length}): page ${i} of ${numPages}...`,
+              (i / numPages) * 100
+            );
+          }
+
+          addedFilesCount++;
+        } catch (err) {
+          console.error(err);
+          showBanner(`Could not load "${file.name}". Skipping invalid or encrypted PDF.`, 'error');
+        }
+      }
+
+      setProgress(false);
+      if (addedFilesCount > 0) {
+        renderMergeUI();
+        refreshSplitSourceSelect();
+        showBanner(
+          `Added ${addedFilesCount} PDF file${addedFilesCount === 1 ? '' : 's'} (${addedPagesCount} page${addedPagesCount === 1 ? '' : 's'}) to the workspace.`,
+          'success'
+        );
+      }
+    }
+
+    /**
+     * Render Loaded Files strip, toolbar counters, and unified SortableJS page grid
+     */
+    function renderMergeUI() {
+      const hasSources = state.sources.length > 0;
+      document.getElementById('loaded-files-section').classList.toggle('hidden', !hasSources);
+      document.getElementById('merge-toolbar').classList.toggle('hidden', !hasSources);
+      document.getElementById('merge-workspace-section').classList.toggle('hidden', !hasSources);
+      document.getElementById('merge-empty-state').classList.toggle('hidden', hasSources);
+
+      if (!hasSources) {
+        if (state.sortableInstance) {
+          state.sortableInstance.destroy();
+          state.sortableInstance = null;
+        }
         return;
       }
 
-      toolbar.classList.remove('hidden');
-      emptyWorkspace.classList.add('hidden');
-      workspaceSection.classList.remove('hidden');
+      // Loaded files chips
+      document.getElementById('loaded-files-count').textContent = `${state.sources.length} file${state.sources.length === 1 ? '' : 's'}`;
+      document.getElementById('clear-filter-btn').classList.toggle('hidden', state.filterSourceId === null);
 
-      // Update summary counts
-      const count1 = state.pages.filter((p) => p.source === 1).length;
-      const count2 = state.pages.filter((p) => p.source === 2).length;
-      document.getElementById('summary-pdf1').textContent = count1;
-      document.getElementById('summary-pdf2').textContent = count2;
-      document.getElementById('summary-total').textContent = state.pages.length;
+      const strip = document.getElementById('loaded-files-strip');
+      strip.innerHTML = '';
+      state.sources.forEach((src) => {
+        const color = COLOR_PALETTE[src.colorIndex % COLOR_PALETTE.length];
+        const isFiltered = state.filterSourceId === src.id;
+        const activePagesCount = state.pages.filter((p) => p.sourceId === src.id).length;
 
-      // Enable/disable export button
-      document.getElementById('export-btn').disabled = state.pages.length === 0;
+        const chip = document.createElement('div');
+        chip.className = `inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-xl border text-xs font-medium transition ${
+          isFiltered ? `${color.badge} ring-2 ${color.ring}` : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+        }`;
+        chip.innerHTML = `
+          <button type="button" onclick="toggleSourceFilter(${src.id})" title="Highlight/filter pages from this PDF"
+            class="inline-flex items-center gap-2 text-left">
+            <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
+            <span class="font-semibold max-w-[160px] truncate">${src.name}</span>
+            <span class="text-[11px] opacity-75">(${activePagesCount}/${src.pageCount})</span>
+          </button>
+          <button type="button" onclick="appendSourceToEnd(${src.id})" title="Move this PDF's pages to the end"
+            class="p-1 rounded-lg hover:bg-white/80 text-slate-500 hover:text-indigo-600 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+            </svg>
+          </button>
+          <button type="button" onclick="removeSourcePdf(${src.id})" title="Remove this PDF and all its pages"
+            class="p-1 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        `;
+        strip.appendChild(chip);
+      });
 
-      // Show/hide restore button
-      const restoreBtn = document.getElementById('restore-btn');
+      // Summary counters
+      document.getElementById('merge-total-pages').textContent = state.pages.length;
+      document.getElementById('merge-export-btn').disabled = state.pages.length === 0;
+
+      const restoreBtn = document.getElementById('merge-restore-btn');
       if (state.removedPages.length > 0) {
         restoreBtn.classList.remove('hidden');
-        document.getElementById('restore-btn-text').textContent = `Restore Removed (${state.removedPages.length})`;
+        document.getElementById('merge-restore-text').textContent = `Restore Removed (${state.removedPages.length})`;
       } else {
         restoreBtn.classList.add('hidden');
       }
 
+      const filterIndicator = document.getElementById('merge-filter-indicator');
+      if (state.filterSourceId !== null) {
+        const src = getSourceById(state.filterSourceId);
+        filterIndicator.textContent = src ? `Highlighting: ${truncateName(src.name, 26)}` : '';
+        filterIndicator.classList.remove('hidden');
+      } else {
+        filterIndicator.classList.add('hidden');
+      }
+
       // Render cards
+      const grid = document.getElementById('merge-pages-grid');
       grid.innerHTML = '';
+
       state.pages.forEach((page, index) => {
-        const isPdf1 = page.source === 1;
-        const badgeClasses = isPdf1
-          ? 'bg-indigo-100 text-indigo-700 border-indigo-200'
-          : 'bg-emerald-100 text-emerald-700 border-emerald-200';
+        const src = getSourceById(page.sourceId);
+        const color = src ? COLOR_PALETTE[src.colorIndex % COLOR_PALETTE.length] : COLOR_PALETTE[0];
+        const isDimmed = state.filterSourceId !== null && state.filterSourceId !== page.sourceId;
         const orientation = getOrientationLabel(page);
         const displayRotation = ((page.addedRotation % 360) + 360) % 360;
 
         const card = document.createElement('div');
-        card.className = 'bg-white border border-slate-200 rounded-2xl p-3 shadow-sm hover:shadow-md transition-all flex flex-col gap-2.5 cursor-grab active:cursor-grabbing select-none';
-        card.draggable = true;
-        card.dataset.index = index;
-
-        // Drag-and-drop handlers for reordering
-        card.addEventListener('dragstart', (e) => {
-          state.dragSourceIndex = index;
-          card.classList.add('card-dragging');
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', String(index));
-        });
-
-        card.addEventListener('dragend', () => {
-          card.classList.remove('card-dragging');
-          document.querySelectorAll('.card-drag-over').forEach((el) => el.classList.remove('card-drag-over'));
-          state.dragSourceIndex = null;
-        });
-
-        card.addEventListener('dragover', (e) => {
-          e.preventDefault();
-          if (state.dragSourceIndex !== null && state.dragSourceIndex !== index) {
-            card.classList.add('card-drag-over');
-          }
-        });
-
-        card.addEventListener('dragleave', () => {
-          card.classList.remove('card-drag-over');
-        });
-
-        card.addEventListener('drop', (e) => {
-          e.preventDefault();
-          card.classList.remove('card-drag-over');
-          const fromIndex = state.dragSourceIndex;
-          if (fromIndex !== null && fromIndex !== index) {
-            const [moved] = state.pages.splice(fromIndex, 1);
-            state.pages.splice(index, 0, moved);
-            renderWorkspace();
-          }
-        });
+        card.dataset.pageId = page.id;
+        card.className = `bg-white border border-slate-200 rounded-2xl p-3 shadow-sm hover:shadow-md transition-all flex flex-col gap-2.5 cursor-grab active:cursor-grabbing select-none ${
+          isDimmed ? 'opacity-30 grayscale-[35%]' : ''
+        }`;
 
         card.innerHTML = `
-          <!-- Top badges row -->
+          <!-- Top Row: 6-dot grip + Source badge + Rotation badge -->
           <div class="flex items-center justify-between gap-1.5">
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${badgeClasses}">
-              PDF ${page.source} &ndash; p.${page.pageNumber}
-            </span>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600">
+            <div class="flex items-center gap-1 min-w-0">
+              <span class="drag-handle text-slate-300 hover:text-slate-500 shrink-0" title="Drag to reorder">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                  <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
+                  <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
+                  <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
+                </svg>
+              </span>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border truncate ${color.badge}" title="${src ? src.name : ''}">
+                ${src ? truncateName(stripPdfExt(src.name), 12) : 'PDF'} &bull; p.${page.pageNumber}
+              </span>
+            </div>
+            <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 shrink-0">
               ${displayRotation}&deg;
             </span>
           </div>
 
-          <!-- Thumbnail Preview Area -->
+          <!-- Thumbnail Area -->
           <div class="relative bg-slate-100 rounded-xl h-44 flex items-center justify-center overflow-hidden border border-slate-200/70 p-2">
-            <img src="${page.thumbnailUrl}" alt="PDF ${page.source} page ${page.pageNumber}"
+            <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
               class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white pointer-events-none"
               style="transform: rotate(${page.addedRotation}deg);" />
             <span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-900/75 text-white backdrop-blur-sm">
               ${orientation}
             </span>
-            <span class="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-full bg-white/90 text-slate-700 text-[10px] font-bold flex items-center justify-center shadow-sm border border-slate-200">
-              ${index + 1}
+            <span class="order-badge absolute bottom-1.5 right-1.5 px-1.5 h-5 rounded-full bg-white/95 text-slate-800 text-[10px] font-bold flex items-center justify-center shadow-sm border border-slate-200">
+              #${index + 1}
             </span>
           </div>
 
           <!-- Controls Row -->
-          <div class="flex items-center justify-between gap-1 pt-0.5">
-            <!-- Move Left / Right -->
+          <div class="flex items-center justify-between gap-1 pt-0.5 no-drag">
             <div class="flex items-center gap-1">
-              <button type="button" onclick="movePage(${index}, -1)" ${index === 0 ? 'disabled' : ''} title="Move left"
+              <button type="button" onclick="mergeMovePage('${page.id}', -1)" ${index === 0 ? 'disabled' : ''} title="Move left"
                 class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 transition">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
-              <button type="button" onclick="movePage(${index}, 1)" ${index === state.pages.length - 1 ? 'disabled' : ''} title="Move right"
+              <button type="button" onclick="mergeMovePage('${page.id}', 1)" ${index === state.pages.length - 1 ? 'disabled' : ''} title="Move right"
                 class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 transition">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
@@ -687,19 +840,14 @@
               </button>
             </div>
 
-            <!-- Rotate Left / Reset / Rotate Right -->
             <div class="flex items-center gap-1">
-              <button type="button" onclick="rotatePage(${index}, -90)" title="Rotate left (-90°)"
+              <button type="button" onclick="mergeRotatePage('${page.id}', -90)" title="Rotate left (-90°)"
                 class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 transition">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
                 </svg>
               </button>
-              <button type="button" onclick="resetPageRotation(${index})" title="Reset to original orientation (0°)"
-                class="px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 transition">
-                0&deg;
-              </button>
-              <button type="button" onclick="rotatePage(${index}, 90)" title="Rotate right (+90°)"
+              <button type="button" onclick="mergeRotatePage('${page.id}', 90)" title="Rotate right (+90°)"
                 class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 transition">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
@@ -707,8 +855,7 @@
               </button>
             </div>
 
-            <!-- Delete Page -->
-            <button type="button" onclick="removePage(${index})" title="Remove page"
+            <button type="button" onclick="mergeRemovePage('${page.id}')" title="Remove page"
               class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -718,157 +865,575 @@
         `;
         grid.appendChild(card);
       });
+
+      initMergeSortable();
     }
 
     /**
-     * Individual Page Actions
+     * Initialize SortableJS with forceFallback: true and fallbackOnBody: true
+     * for reliable drag-and-drop in all browsers and sandboxed iframes.
      */
-    function movePage(index, delta) {
-      const target = index + delta;
+    function initMergeSortable() {
+      const grid = document.getElementById('merge-pages-grid');
+      if (state.sortableInstance) {
+        state.sortableInstance.destroy();
+      }
+      state.sortableInstance = Sortable.create(grid, {
+        animation: 180,
+        forceFallback: true,
+        fallbackOnBody: true,
+        filter: 'button, .no-drag',
+        preventOnFilter: false,
+        ghostClass: 'sortable-ghost',
+        chosenClass: 'sortable-chosen',
+        dragClass: 'sortable-drag',
+        onEnd: () => {
+          // Sync state.pages directly with the DOM order
+          const orderedIds = Array.from(grid.children).map((el) => el.dataset.pageId);
+          const pageMap = new Map(state.pages.map((p) => [p.id, p]));
+          state.pages = orderedIds.map((id) => pageMap.get(id)).filter(Boolean);
+          // Update order badges in place for crisp instant feedback
+          Array.from(grid.children).forEach((el, idx) => {
+            const badge = el.querySelector('.order-badge');
+            if (badge) badge.textContent = `#${idx + 1}`;
+          });
+        },
+      });
+    }
+
+    function toggleSourceFilter(sourceId) {
+      state.filterSourceId = state.filterSourceId === sourceId ? null : sourceId;
+      renderMergeUI();
+    }
+
+    function setSourceFilter(sourceId) {
+      state.filterSourceId = sourceId;
+      renderMergeUI();
+    }
+
+    function appendSourceToEnd(sourceId) {
+      const others = state.pages.filter((p) => p.sourceId !== sourceId);
+      const target = state.pages.filter((p) => p.sourceId === sourceId);
+      state.pages = [...others, ...target];
+      renderMergeUI();
+      showBanner('Moved that PDF’s pages to the end of the workspace.', 'info');
+    }
+
+    function removeSourcePdf(sourceId) {
+      const src = getSourceById(sourceId);
+      state.sources = state.sources.filter((s) => s.id !== sourceId);
+      state.pages = state.pages.filter((p) => p.sourceId !== sourceId);
+      state.removedPages = state.removedPages.filter((p) => p.sourceId !== sourceId);
+      if (state.filterSourceId === sourceId) state.filterSourceId = null;
+      renderMergeUI();
+      refreshSplitSourceSelect();
+      if (src) showBanner(`Removed "${src.name}" and all its pages.`, 'info');
+    }
+
+    function mergeMovePage(pageId, delta) {
+      const idx = state.pages.findIndex((p) => p.id === pageId);
+      if (idx === -1) return;
+      const target = idx + delta;
       if (target < 0 || target >= state.pages.length) return;
-      const [item] = state.pages.splice(index, 1);
-      state.pages.splice(target, 0, item);
-      renderWorkspace();
+      const [moved] = state.pages.splice(idx, 1);
+      state.pages.splice(target, 0, moved);
+      renderMergeUI();
     }
 
-    function rotatePage(index, delta) {
-      state.pages[index].addedRotation = (state.pages[index].addedRotation + delta) % 360;
-      renderWorkspace();
+    function mergeRotatePage(pageId, delta) {
+      const page = state.pages.find((p) => p.id === pageId);
+      if (!page) return;
+      page.addedRotation = (page.addedRotation + delta) % 360;
+      renderMergeUI();
     }
 
-    function resetPageRotation(index) {
-      state.pages[index].addedRotation = 0;
-      renderWorkspace();
-    }
-
-    function removePage(index) {
-      const [removed] = state.pages.splice(index, 1);
+    function mergeRemovePage(pageId) {
+      const idx = state.pages.findIndex((p) => p.id === pageId);
+      if (idx === -1) return;
+      const [removed] = state.pages.splice(idx, 1);
       state.removedPages.push(removed);
-      renderWorkspace();
+      renderMergeUI();
     }
 
-    /**
-     * Bulk Actions
-     */
-    function rotateAll(delta) {
+    function mergeRotateAll(delta) {
       state.pages.forEach((p) => {
         p.addedRotation = (p.addedRotation + delta) % 360;
       });
-      renderWorkspace();
+      renderMergeUI();
     }
 
-    function resetAllRotations() {
+    function mergeResetRotations() {
       state.pages.forEach((p) => {
         p.addedRotation = 0;
       });
-      renderWorkspace();
+      renderMergeUI();
     }
 
-    function sortBySource() {
+    function mergeResetOrder() {
+      const sourceOrder = new Map(state.sources.map((s, i) => [s.id, i]));
       state.pages.sort((a, b) => {
-        if (a.source !== b.source) return a.source - b.source;
+        const sa = sourceOrder.get(a.sourceId) ?? 0;
+        const sb = sourceOrder.get(b.sourceId) ?? 0;
+        if (sa !== sb) return sa - sb;
         return a.pageNumber - b.pageNumber;
       });
-      renderWorkspace();
+      renderMergeUI();
     }
 
-    function interleavePages() {
-      const p1 = state.pages.filter((p) => p.source === 1).sort((a, b) => a.pageNumber - b.pageNumber);
-      const p2 = state.pages.filter((p) => p.source === 2).sort((a, b) => a.pageNumber - b.pageNumber);
-      const result = [];
-      const maxLen = Math.max(p1.length, p2.length);
-      for (let i = 0; i < maxLen; i++) {
-        if (p1[i]) result.push(p1[i]);
-        if (p2[i]) result.push(p2[i]);
-      }
-      state.pages = result;
-      renderWorkspace();
-    }
-
-    function reverseOrder() {
+    function mergeReverseOrder() {
       state.pages.reverse();
-      renderWorkspace();
+      renderMergeUI();
     }
 
-    function restoreRemovedPages() {
+    function mergeRestoreRemoved() {
       state.pages = [...state.pages, ...state.removedPages];
       state.removedPages = [];
-      renderWorkspace();
+      renderMergeUI();
       showBanner('Restored all removed pages to the end of the workspace.', 'info');
     }
 
+    function mergeClearAll() {
+      state.sources = [];
+      state.pages = [];
+      state.removedPages = [];
+      state.filterSourceId = null;
+      renderMergeUI();
+      refreshSplitSourceSelect();
+      showBanner('Cleared all PDFs from the workspace.', 'info');
+    }
+
     /**
-     * Merge & Export PDF using pdf-lib, preserving each page's original orientation
-     * and applying only the user's relative rotation adjustment modulo 360.
+     * Export merged PDF using pdf-lib while preserving original page orientation
      */
     async function exportMergedPdf() {
       if (state.pages.length === 0) return;
 
-      const exportBtn = document.getElementById('export-btn');
-      const exportIcon = document.getElementById('export-icon');
-      const exportSpinner = document.getElementById('export-spinner');
-      const exportText = document.getElementById('export-btn-text');
+      const btn = document.getElementById('merge-export-btn');
+      const icon = document.getElementById('merge-export-icon');
+      const spinner = document.getElementById('merge-export-spinner');
+      const text = document.getElementById('merge-export-text');
 
       try {
-        exportBtn.disabled = true;
-        exportIcon.classList.add('hidden');
-        exportSpinner.classList.remove('hidden');
-        exportText.textContent = 'Merging...';
-        setProgress(true, 'Building final merged PDF...', 15);
+        btn.disabled = true;
+        icon.classList.add('hidden');
+        spinner.classList.remove('hidden');
+        text.textContent = 'Merging...';
+        setProgress(true, 'Building merged PDF...', 10);
 
         const mergedPdf = await PDFLib.PDFDocument.create();
-        const loadedDocs = {};
+        const loadedDocs = new Map();
 
-        if (state.pdfs[1].bytes) {
-          loadedDocs[1] = await PDFLib.PDFDocument.load(state.pdfs[1].bytes, { ignoreEncryption: true });
-        }
-        if (state.pdfs[2].bytes) {
-          loadedDocs[2] = await PDFLib.PDFDocument.load(state.pdfs[2].bytes, { ignoreEncryption: true });
+        for (const src of state.sources) {
+          loadedDocs.set(src.id, await PDFLib.PDFDocument.load(src.bytes.slice(0), { ignoreEncryption: true }));
         }
 
         const total = state.pages.length;
         for (let i = 0; i < total; i++) {
           const item = state.pages[i];
-          const srcDoc = loadedDocs[item.source];
+          const srcDoc = loadedDocs.get(item.sourceId);
           if (!srcDoc) continue;
 
           const [copiedPage] = await mergedPdf.copyPages(srcDoc, [item.pageIndex]);
-
-          // Preserve original rotation + apply relative user rotation modulo 360
           const existingAngle = copiedPage.getRotation().angle || 0;
           const finalAngle = ((existingAngle + item.addedRotation) % 360 + 360) % 360;
           copiedPage.setRotation(PDFLib.degrees(finalAngle));
-
           mergedPdf.addPage(copiedPage);
-          setProgress(true, `Merging page ${i + 1} of ${total}...`, 15 + ((i + 1) / total) * 80);
+
+          setProgress(true, `Merging page ${i + 1} of ${total}...`, 10 + ((i + 1) / total) * 85);
         }
 
         const mergedBytes = await mergedPdf.save();
-        const blob = new Blob([mergedBytes], { type: 'application/pdf' });
-        const url = URL.createObjectURL(blob);
-
-        let filename = document.getElementById('output-filename').value.trim() || 'merged.pdf';
+        let filename = document.getElementById('merge-output-filename').value.trim() || 'merged.pdf';
         if (!filename.toLowerCase().endsWith('.pdf')) filename += '.pdf';
 
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-
+        downloadBlob(new Blob([mergedBytes], { type: 'application/pdf' }), filename);
         setProgress(false);
         showBanner(`Successfully exported "${filename}" (${total} page${total === 1 ? '' : 's'})!`, 'success');
       } catch (err) {
         console.error(err);
         setProgress(false);
-        showBanner('An error occurred while merging the PDF. Please check your files and try again.', 'error');
+        showBanner('An error occurred while merging the PDFs. Please try again.', 'error');
       } finally {
-        exportBtn.disabled = state.pages.length === 0;
-        exportIcon.classList.remove('hidden');
-        exportSpinner.classList.add('hidden');
-        exportText.textContent = 'Merge & Download PDF';
+        btn.disabled = state.pages.length === 0;
+        icon.classList.remove('hidden');
+        spinner.classList.add('hidden');
+        text.textContent = 'Merge & Download PDF';
+      }
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    // =========================================================================
+    // TAB 2: SPLIT / DIVIDE PDF
+    // =========================================================================
+
+    function triggerSplitInput() {
+      document.getElementById('split-file-input').click();
+    }
+
+    function refreshSplitSourceSelect() {
+      const select = document.getElementById('split-source-select');
+      if (state.sources.length === 0) {
+        select.classList.add('hidden');
+        return;
+      }
+      select.classList.remove('hidden');
+      select.innerHTML = '<option value="">Pick from Merge tab...</option>';
+      state.sources.forEach((src) => {
+        const opt = document.createElement('option');
+        opt.value = src.id;
+        opt.textContent = `${truncateName(src.name, 26)} (${src.pageCount}p)`;
+        select.appendChild(opt);
+      });
+    }
+
+    (function setupSplitUpload() {
+      const input = document.getElementById('split-file-input');
+      const dropzone = document.getElementById('split-dropzone');
+
+      input.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (file) {
+          const buf = await file.arrayBuffer();
+          await loadSplitPdf(file.name, new Uint8Array(buf));
+        }
+        input.value = '';
+      });
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dropzone-active-violet');
+      });
+
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dropzone-active-violet');
+      });
+
+      dropzone.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dropzone-active-violet');
+        const file = e.dataTransfer.files?.[0];
+        if (file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
+          const buf = await file.arrayBuffer();
+          await loadSplitPdf(file.name, new Uint8Array(buf));
+        } else {
+          showBanner('Please drop a valid PDF file to split.', 'error');
+        }
+      });
+    })();
+
+    async function loadSplitFromMergeSource(sourceId) {
+      if (!sourceId) return;
+      const src = getSourceById(Number(sourceId));
+      if (!src) return;
+      await loadSplitPdf(src.name, src.bytes.slice(0));
+    }
+
+    async function loadSplitPdf(name, bytes) {
+      try {
+        setProgress(true, `Loading "${name}" for splitting...`, 10);
+        const pdfDoc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+        const pdfLibDoc = await PDFLib.PDFDocument.load(bytes.slice(0), { ignoreEncryption: true });
+        const libPages = pdfLibDoc.getPages();
+
+        const numPages = pdfDoc.numPages;
+        const pages = [];
+        const offscreenCanvas = document.createElement('canvas');
+        const ctx = offscreenCanvas.getContext('2d');
+
+        for (let i = 1; i <= numPages; i++) {
+          const page = await pdfDoc.getPage(i);
+          const baseRotation = ((libPages[i - 1].getRotation().angle || 0) % 360 + 360) % 360;
+          const baseViewport = page.getViewport({ scale: 1 });
+          const scale = 240 / Math.max(baseViewport.width, baseViewport.height);
+          const viewport = page.getViewport({ scale });
+
+          offscreenCanvas.width = viewport.width;
+          offscreenCanvas.height = viewport.height;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+
+          pages.push({
+            pageIndex: i - 1,
+            pageNumber: i,
+            baseRotation,
+            addedRotation: 0,
+            width: baseViewport.width,
+            height: baseViewport.height,
+            thumbnailUrl: offscreenCanvas.toDataURL('image/jpeg', 0.8),
+          });
+          setProgress(true, `Rendering page ${i} of ${numPages}...`, (i / numPages) * 100);
+        }
+
+        state.split.name = name;
+        state.split.bytes = bytes;
+        state.split.pages = pages;
+        state.split.groupNames = {};
+
+        document.getElementById('split-file-label').innerHTML =
+          `Loaded: <strong class="text-slate-900">${name}</strong> &bull; ${numPages} page${numPages === 1 ? '' : 's'}`;
+
+        setProgress(false);
+        applySplitPreset();
+      } catch (err) {
+        console.error(err);
+        setProgress(false);
+        showBanner('Could not load PDF for splitting. Ensure it is valid and unencrypted.', 'error');
+      }
+    }
+
+    function setSplitMode(mode) {
+      state.split.mode = mode;
+      ['equal', 'every', 'custom'].forEach((m) => {
+        const btn = document.getElementById(`split-mode-${m}`);
+        const inputWrap = document.getElementById(`split-input-${m}`);
+        const active = m === mode;
+        btn.className = active
+          ? 'px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-violet-50 text-violet-700 border-violet-300'
+          : 'px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+        inputWrap.classList.toggle('hidden', !active);
+      });
+      if (mode !== 'custom') applySplitPreset();
+    }
+
+    function applySplitPreset() {
+      const n = state.split.pages.length;
+      if (n === 0) return;
+      const breaks = new Set();
+
+      if (state.split.mode === 'equal') {
+        const parts = Math.max(1, Math.min(n, parseInt(document.getElementById('split-parts-count').value, 10) || 2));
+        for (let i = 1; i < parts; i++) {
+          const idx = Math.floor((i * n) / parts) - 1;
+          if (idx >= 0 && idx < n - 1) breaks.add(idx);
+        }
+      } else if (state.split.mode === 'every') {
+        const size = Math.max(1, parseInt(document.getElementById('split-every-x').value, 10) || 1);
+        for (let i = size - 1; i < n - 1; i += size) {
+          breaks.add(i);
+        }
+      }
+
+      state.split.breaks = breaks;
+      renderSplitUI();
+    }
+
+    function applyCustomRanges() {
+      const n = state.split.pages.length;
+      const raw = document.getElementById('split-range-text').value.trim();
+      if (!raw || n === 0) return;
+
+      const breaks = new Set();
+      const parts = raw.split(',').map((s) => s.trim()).filter(Boolean);
+      parts.forEach((part) => {
+        const match = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+        if (match) {
+          const endPage = parseInt(match[2] || match[1], 10);
+          if (endPage >= 1 && endPage < n) breaks.add(endPage - 1);
+        }
+      });
+      state.split.breaks = breaks;
+      renderSplitUI();
+    }
+
+    function toggleSplitBreak(pageIdx) {
+      if (state.split.breaks.has(pageIdx)) {
+        state.split.breaks.delete(pageIdx);
+      } else {
+        state.split.breaks.add(pageIdx);
+      }
+      renderSplitUI();
+    }
+
+    function splitRotatePage(idx, delta) {
+      state.split.pages[idx].addedRotation = (state.split.pages[idx].addedRotation + delta) % 360;
+      renderSplitUI();
+    }
+
+    function splitRotateAll(delta) {
+      state.split.pages.forEach((p) => {
+        p.addedRotation = (p.addedRotation + delta) % 360;
+      });
+      renderSplitUI();
+    }
+
+    function getSplitGroups() {
+      const groups = [];
+      let current = [];
+      state.split.pages.forEach((p, idx) => {
+        current.push(p);
+        if (state.split.breaks.has(idx) || idx === state.split.pages.length - 1) {
+          groups.push(current);
+          current = [];
+        }
+      });
+      return groups;
+    }
+
+    function renderSplitUI() {
+      const hasPages = state.split.pages.length > 0;
+      document.getElementById('split-controls').classList.toggle('hidden', !hasPages);
+      document.getElementById('split-grid-section').classList.toggle('hidden', !hasPages);
+      document.getElementById('split-empty-state').classList.toggle('hidden', hasPages);
+      if (!hasPages) return;
+
+      const groups = getSplitGroups();
+      const baseName = stripPdfExt(state.split.name);
+
+      // Summary List
+      document.getElementById('split-groups-count').textContent = `${groups.length} part${groups.length === 1 ? '' : 's'}`;
+      const listEl = document.getElementById('split-groups-list');
+      listEl.innerHTML = '';
+
+      groups.forEach((grp, gIdx) => {
+        const color = COLOR_PALETTE[gIdx % COLOR_PALETTE.length];
+        const defaultName = `${baseName}_part${gIdx + 1}.pdf`;
+        const currentName = state.split.groupNames[gIdx] || defaultName;
+        const firstP = grp[0].pageNumber;
+        const lastP = grp[grp.length - 1].pageNumber;
+
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200';
+        row.innerHTML = `
+          <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
+          <input type="text" value="${currentName}"
+            onchange="state.split.groupNames[${gIdx}] = this.value.trim()"
+            class="flex-1 min-w-0 px-2 py-1 text-xs font-medium bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500" />
+          <span class="text-[11px] text-slate-500 whitespace-nowrap">p.${firstP}${lastP !== firstP ? `-${lastP}` : ''}</span>
+          <button type="button" onclick="downloadSingleSplitPart(${gIdx})" title="Download this sub-PDF"
+            class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 text-slate-600 transition shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          </button>
+        `;
+        listEl.appendChild(row);
+      });
+
+      // Grid with visual scissor dividers
+      const grid = document.getElementById('split-pages-grid');
+      grid.innerHTML = '';
+
+      let currentGroupIdx = 0;
+      state.split.pages.forEach((page, idx) => {
+        const color = COLOR_PALETTE[currentGroupIdx % COLOR_PALETTE.length];
+        const card = document.createElement('div');
+        card.className = `w-[155px] sm:w-[170px] bg-white border-2 ${color.border} rounded-2xl p-2.5 shadow-sm flex flex-col gap-2 shrink-0`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${color.badge}">Part ${currentGroupIdx + 1}</span>
+            <span class="text-[10px] font-semibold text-slate-500">p.${page.pageNumber}</span>
+          </div>
+          <div class="bg-slate-100 rounded-xl h-32 flex items-center justify-center overflow-hidden p-1.5">
+            <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
+              class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white"
+              style="transform: rotate(${page.addedRotation}deg);" />
+          </div>
+          <div class="flex items-center justify-center gap-1.5">
+            <button type="button" onclick="splitRotatePage(${idx}, -90)" class="p-1 rounded-lg bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate left">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+              </svg>
+            </button>
+            <button type="button" onclick="splitRotatePage(${idx}, 90)" class="p-1 rounded-lg bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate right">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+              </svg>
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        // Scissor divider between cards
+        if (idx < state.split.pages.length - 1) {
+          const isSplit = state.split.breaks.has(idx);
+          const divider = document.createElement('button');
+          divider.type = 'button';
+          divider.title = isSplit ? 'Remove split here' : 'Split PDF here';
+          divider.onclick = () => toggleSplitBreak(idx);
+          divider.className = `mx-1.5 self-center w-8 h-28 rounded-xl border-2 border-dashed flex items-center justify-center transition shrink-0 ${
+            isSplit
+              ? 'border-violet-500 bg-violet-50 text-violet-700 shadow-sm'
+              : 'border-slate-200 hover:border-violet-400 text-slate-300 hover:text-violet-600'
+          }`;
+          divider.innerHTML = `
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z" />
+            </svg>
+          `;
+          grid.appendChild(divider);
+          if (isSplit) currentGroupIdx++;
+        }
+      });
+    }
+
+    async function buildSplitPartBytes(groupPages) {
+      const srcDoc = await PDFLib.PDFDocument.load(state.split.bytes.slice(0), { ignoreEncryption: true });
+      const outDoc = await PDFLib.PDFDocument.create();
+      for (const p of groupPages) {
+        const [copied] = await outDoc.copyPages(srcDoc, [p.pageIndex]);
+        const existingAngle = copied.getRotation().angle || 0;
+        const finalAngle = ((existingAngle + p.addedRotation) % 360 + 360) % 360;
+        copied.setRotation(PDFLib.degrees(finalAngle));
+        outDoc.addPage(copied);
+      }
+      return outDoc.save();
+    }
+
+    async function downloadSingleSplitPart(gIdx) {
+      const groups = getSplitGroups();
+      const grp = groups[gIdx];
+      if (!grp) return;
+      try {
+        setProgress(true, `Exporting Part ${gIdx + 1}...`, 50);
+        const bytes = await buildSplitPartBytes(grp);
+        const baseName = stripPdfExt(state.split.name);
+        let name = state.split.groupNames[gIdx] || `${baseName}_part${gIdx + 1}.pdf`;
+        if (!name.toLowerCase().endsWith('.pdf')) name += '.pdf';
+        downloadBlob(new Blob([bytes], { type: 'application/pdf' }), name);
+        setProgress(false);
+        showBanner(`Downloaded "${name}".`, 'success');
+      } catch (err) {
+        console.error(err);
+        setProgress(false);
+        showBanner('Failed to export sub-PDF.', 'error');
+      }
+    }
+
+    async function downloadAllSplitZip() {
+      const groups = getSplitGroups();
+      if (groups.length === 0) return;
+      try {
+        setProgress(true, 'Generating ZIP archive...', 10);
+        const zip = new JSZip();
+        const baseName = stripPdfExt(state.split.name);
+
+        for (let i = 0; i < groups.length; i++) {
+          const bytes = await buildSplitPartBytes(groups[i]);
+          let name = state.split.groupNames[i] || `${baseName}_part${i + 1}.pdf`;
+          if (!name.toLowerCase().endsWith('.pdf')) name += '.pdf';
+          zip.file(name, bytes);
+          setProgress(true, `Packing part ${i + 1} of ${groups.length}...`, 10 + ((i + 1) / groups.length) * 75);
+        }
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        downloadBlob(zipBlob, `${baseName}_split_pdfs.zip`);
+        setProgress(false);
+        showBanner(`Downloaded ${groups.length} sub-PDFs as "${baseName}_split_pdfs.zip"!`, 'success');
+      } catch (err) {
+        console.error(err);
+        setProgress(false);
+        showBanner('Failed to create ZIP archive.', 'error');
       }
     }
   </script>
