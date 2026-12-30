@@ -56,11 +56,11 @@
       const mergeBtn = document.getElementById('tab-merge');
       const splitBtn = document.getElementById('tab-split');
       if (isMerge) {
-        mergeBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-indigo-700 shadow-sm';
-        splitBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+        mergeBtn.className = 'w2-tab w2-tab-active-merge';
+        splitBtn.className = 'w2-tab w2-tab-inactive';
       } else {
-        splitBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-violet-700 shadow-sm';
-        mergeBtn.className = 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+        splitBtn.className = 'w2-tab w2-tab-active-split';
+        mergeBtn.className = 'w2-tab w2-tab-inactive';
         refreshSplitSourceSelect();
       }
     }
@@ -68,13 +68,13 @@
     function showBanner(message, type = 'info') {
       const banner = document.getElementById('status-banner');
       const msgEl = document.getElementById('status-message');
-      banner.className = 'rounded-xl px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 transition-all';
+      banner.className = 'rounded px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center justify-between gap-3';
       if (type === 'error') {
-        banner.classList.add('bg-rose-50', 'text-rose-700', 'border', 'border-rose-200');
+        banner.classList.add('w2-banner-error');
       } else if (type === 'success') {
-        banner.classList.add('bg-emerald-50', 'text-emerald-700', 'border', 'border-emerald-200');
+        banner.classList.add('w2-banner-success');
       } else {
-        banner.classList.add('bg-indigo-50', 'text-indigo-700', 'border', 'border-indigo-200');
+        banner.classList.add('w2-banner-info');
       }
       msgEl.textContent = message;
       banner.classList.remove('hidden');
@@ -284,25 +284,25 @@
         const activePagesCount = state.pages.filter((p) => p.sourceId === src.id).length;
 
         const chip = document.createElement('div');
-        chip.className = `inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-xl border text-xs font-medium transition ${
-          isFiltered ? `${color.badge} ring-2 ${color.ring}` : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+        chip.className = `inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded border text-[11.5px] font-bold transition shadow-sm ${
+          isFiltered ? `${color.badge} ring-2 ${color.ring}` : 'bg-gradient-to-b from-white to-[#e8edf5] border-[#a5b3c4] text-[#26384e] hover:border-[#6f8fb5]'
         }`;
         chip.innerHTML = `
           <button type="button" onclick="toggleSourceFilter(${src.id})" title="Highlight/filter pages from this PDF"
-            class="inline-flex items-center gap-2 text-left">
-            <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
-            <span class="font-semibold max-w-[160px] truncate">${src.name}</span>
-            <span class="text-[11px] opacity-75">(${activePagesCount}/${src.pageCount})</span>
+            class="inline-flex items-center gap-1.5 text-left">
+            <span class="w-2.5 h-2.5 rounded-full w2-jewel-dot ${color.dot} shrink-0"></span>
+            <span class="font-bold max-w-[160px] truncate">${src.name}</span>
+            <span class="text-[10.5px] opacity-75">(${activePagesCount}/${src.pageCount})</span>
           </button>
           <button type="button" onclick="appendSourceToEnd(${src.id})" title="Move this PDF's pages to the end"
-            class="p-1 rounded-lg hover:bg-white/80 text-slate-500 hover:text-indigo-600 transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            class="w2-btn w2-btn-silver !p-1 !rounded-sm">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
             </svg>
           </button>
           <button type="button" onclick="removeSourcePdf(${src.id})" title="Remove this PDF and all its pages"
-            class="p-1 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            class="w2-btn w2-btn-rose-soft !p-1 !rounded-sm">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
@@ -344,83 +344,85 @@
 
         const card = document.createElement('div');
         card.dataset.pageId = page.id;
-        card.className = `bg-white border border-slate-200 rounded-2xl p-3 shadow-sm hover:shadow-md transition-all flex flex-col gap-2.5 cursor-grab active:cursor-grabbing select-none ${
-          isDimmed ? 'opacity-30 grayscale-[35%]' : ''
+        card.className = `w2-page-card p-2.5 flex flex-col gap-2 cursor-grab active:cursor-grabbing select-none ${
+          isDimmed ? 'opacity-30 grayscale-[40%]' : ''
         }`;
 
         card.innerHTML = `
           <!-- Top Row: 6-dot grip + Source badge + Rotation badge -->
           <div class="flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-1 min-w-0">
-              <span class="drag-handle text-slate-300 hover:text-slate-500 shrink-0" title="Drag to reorder">
+              <span class="drag-handle text-[#8c9cb0] hover:text-[#2f4b6e] shrink-0" title="Drag to reorder">
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                   <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
                   <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
                   <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
                 </svg>
               </span>
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border truncate ${color.badge}" title="${src ? src.name : ''}">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border truncate ${color.badge}" title="${src ? src.name : ''}">
                 ${src ? truncateName(stripPdfExt(src.name), 12) : 'PDF'} &bull; p.${page.pageNumber}
               </span>
             </div>
-            <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 shrink-0">
+            <span class="w2-count-chip inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold shrink-0">
               ${displayRotation}&deg;
             </span>
           </div>
 
           <!-- Thumbnail Area -->
-          <div class="relative bg-slate-100 rounded-xl h-44 flex items-center justify-center overflow-hidden border border-slate-200/70 p-2 group"
+          <div class="relative w2-thumb-well h-44 flex items-center justify-center overflow-hidden p-2 group"
             ondblclick="openMergePreview('${page.id}')">
             <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
-              class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white pointer-events-none"
+              class="preview-rotate max-h-full max-w-full object-contain w2-paper-sheet bg-white pointer-events-none"
               style="transform: rotate(${page.addedRotation}deg);" />
             <button type="button" onclick="event.stopPropagation(); openMergePreview('${page.id}');" title="Expand / preview page"
-              class="no-drag absolute top-1.5 right-1.5 p-1.5 rounded-lg bg-slate-900/70 hover:bg-indigo-600 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow-sm backdrop-blur-sm">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              class="no-drag absolute top-1.5 right-1.5 w2-btn w2-btn-dark !p-1.5 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35zM10.5 7.5v6m-3-3h6" />
               </svg>
             </button>
-            <span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-900/75 text-white backdrop-blur-sm">
+            <span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-sm text-[9.5px] font-bold bg-[#1d2836]/80 text-white shadow-sm">
               ${orientation}
             </span>
-            <span class="order-badge absolute bottom-1.5 right-1.5 px-1.5 h-5 rounded-full bg-white/95 text-slate-800 text-[10px] font-bold flex items-center justify-center shadow-sm border border-slate-200">
+            <span class="order-badge absolute bottom-1.5 right-1.5 px-1.5 h-5 rounded-full bg-gradient-to-b from-white to-[#dfe6f0] text-[#1d314a] text-[10px] font-bold flex items-center justify-center shadow border border-[#8f9eb0]">
               #${index + 1}
             </span>
           </div>
 
           <!-- Controls Row -->
           <div class="flex items-center justify-between gap-1 pt-0.5 no-drag">
-            <div class="flex items-center gap-1">
+            <div class="w2-btn-group">
               <button type="button" onclick="mergeMovePage('${page.id}', -1)" ${index === 0 ? 'disabled' : ''} title="Move left"
-                class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                class="w2-btn w2-btn-silver !p-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
               <button type="button" onclick="mergeMovePage('${page.id}', 1)" ${index === state.pages.length - 1 ? 'disabled' : ''} title="Move right"
-                class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-35 disabled:cursor-not-allowed text-slate-700 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                class="w2-btn w2-btn-silver !p-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
               </button>
             </div>
 
             <div class="flex items-center gap-1">
-              <button type="button" onclick="mergeRotatePage('${page.id}', -90)" title="Rotate left (-90°)"
-                class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                </svg>
-              </button>
-              <button type="button" onclick="mergeRotatePage('${page.id}', 90)" title="Rotate right (+90°)"
-                class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
-                </svg>
-              </button>
+              <div class="w2-btn-group">
+                <button type="button" onclick="mergeRotatePage('${page.id}', -90)" title="Rotate left (-90°)"
+                  class="w2-btn w2-btn-silver !p-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                  </svg>
+                </button>
+                <button type="button" onclick="mergeRotatePage('${page.id}', 90)" title="Rotate right (+90°)"
+                  class="w2-btn w2-btn-silver !p-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+                  </svg>
+                </button>
+              </div>
               <button type="button" onclick="mergeRemovePage('${page.id}')" title="Remove page"
-                class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                class="w2-btn w2-btn-rose-soft !p-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
               </button>
@@ -765,8 +767,8 @@
         const inputWrap = document.getElementById(`split-input-${m}`);
         const active = m === mode;
         btn.className = active
-          ? 'px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-violet-50 text-violet-700 border-violet-300'
-          : 'px-3.5 py-2 rounded-xl text-xs font-semibold border transition bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+          ? 'w2-btn w2-btn-violet px-3.5 py-1.5 text-xs'
+          : 'w2-btn w2-btn-silver px-3.5 py-1.5 text-xs';
         inputWrap.classList.toggle('hidden', !active);
       });
       if (mode !== 'custom') applySplitPreset();
@@ -923,14 +925,14 @@
       state.split.rows.forEach((row, rIdx) => {
         const color = COLOR_PALETTE[row.colorIndex % COLOR_PALETTE.length];
         const summaryRow = document.createElement('div');
-        summaryRow.className = 'flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200';
+        summaryRow.className = 'flex items-center gap-2 p-1.5 px-2 rounded bg-gradient-to-b from-white to-[#edf2f8] border border-[#b7c3d1] shadow-sm';
         summaryRow.innerHTML = `
-          <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
-          <span class="flex-1 min-w-0 text-xs font-medium text-slate-800 truncate">${row.name}</span>
-          <span class="text-[11px] font-semibold text-slate-500 whitespace-nowrap">${row.pageIds.length}p</span>
+          <span class="w-2.5 h-2.5 rounded-full w2-jewel-dot ${color.dot} shrink-0"></span>
+          <span class="flex-1 min-w-0 text-xs font-bold text-[#24364c] truncate">${row.name}</span>
+          <span class="text-[11px] font-bold text-[#52657d] whitespace-nowrap">${row.pageIds.length}p</span>
           <button type="button" onclick="downloadSingleSplitRow('${row.id}')" ${row.pageIds.length === 0 ? 'disabled' : ''} title="Download this sub-PDF"
-            class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-35 text-slate-600 transition shrink-0">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            class="w2-btn w2-btn-silver !p-1 shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           </button>
@@ -959,53 +961,55 @@
         const color = COLOR_PALETTE[row.colorIndex % COLOR_PALETTE.length];
         const rowEl = document.createElement('div');
         rowEl.dataset.rowId = row.id;
-        rowEl.className = 'bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden transition';
+        rowEl.className = 'w2-panel overflow-hidden transition';
 
         rowEl.innerHTML = `
           <!-- Row Header with Vertical Drag Handle -->
-          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2.5 flex-1 min-w-[200px]">
-              <span class="row-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/70 transition" title="Drag to reorder sub-PDF row">
+          <div class="w2-panel-header px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+              <span class="row-drag-handle cursor-grab active:cursor-grabbing text-[#6d7f96] hover:text-[#233852] p-1 rounded hover:bg-white/60 transition" title="Drag to reorder sub-PDF row">
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                   <circle cx="9" cy="6" r="1.5" /><circle cx="15" cy="6" r="1.5" />
                   <circle cx="9" cy="12" r="1.5" /><circle cx="15" cy="12" r="1.5" />
                   <circle cx="9" cy="18" r="1.5" /><circle cx="15" cy="18" r="1.5" />
                 </svg>
               </span>
-              <span class="row-part-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 ${color.badge}">
+              <span class="row-part-badge inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 shadow-sm ${color.badge}">
                 Part ${rIdx + 1}
               </span>
               <input type="text" value="${row.name}"
                 onchange="renameSplitRow('${row.id}', this.value)"
-                class="no-drag flex-1 min-w-[140px] max-w-xs px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-500" />
-              <span class="row-count-badge px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/70 text-slate-700 shrink-0">
+                class="no-drag w2-input w2-input-violet flex-1 min-w-[140px] max-w-xs px-2 py-1 text-xs font-bold" />
+              <span class="row-count-badge w2-count-chip px-2 py-0.5 text-[11px] font-bold shrink-0">
                 ${row.pageIds.length} page${row.pageIds.length === 1 ? '' : 's'}
               </span>
             </div>
 
             <div class="flex items-center gap-1.5 no-drag">
-              <button type="button" onclick="rotateSplitRow('${row.id}', -90)" title="Rotate all pages in row left"
-                class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 text-slate-600 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                </svg>
-              </button>
-              <button type="button" onclick="rotateSplitRow('${row.id}', 90)" title="Rotate all pages in row right"
-                class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-violet-50 hover:text-violet-700 text-slate-600 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
-                </svg>
-              </button>
+              <div class="w2-btn-group">
+                <button type="button" onclick="rotateSplitRow('${row.id}', -90)" title="Rotate all pages in row left"
+                  class="w2-btn w2-btn-silver !p-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                  </svg>
+                </button>
+                <button type="button" onclick="rotateSplitRow('${row.id}', 90)" title="Rotate all pages in row right"
+                  class="w2-btn w2-btn-silver !p-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+                  </svg>
+                </button>
+              </div>
               <button type="button" onclick="downloadSingleSplitRow('${row.id}')" ${row.pageIds.length === 0 ? 'disabled' : ''}
-                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                class="w2-btn w2-btn-violet px-2.5 py-1.5 text-xs">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
                 Download PDF
               </button>
               <button type="button" onclick="removeSplitRow('${row.id}')" title="Remove sub-PDF row"
-                class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                class="w2-btn w2-btn-rose-soft !p-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
               </button>
@@ -1013,13 +1017,13 @@
           </div>
 
           <!-- Horizontal Drag-and-Drop Page Lane -->
-          <div class="split-row-lane p-3.5 flex items-stretch gap-3 overflow-x-auto min-h-[150px] bg-slate-50/40" data-row-id="${row.id}"></div>
+          <div class="split-row-lane p-3 flex items-stretch gap-3 overflow-x-auto min-h-[150px] bg-gradient-to-b from-[#edf2f8] to-[#f8fafd]" data-row-id="${row.id}"></div>
         `;
 
         const lane = rowEl.querySelector('.split-row-lane');
         if (row.pageIds.length === 0) {
           const empty = document.createElement('div');
-          empty.className = 'lane-empty-hint flex-1 flex items-center justify-center border-2 border-dashed border-slate-200 rounded-xl p-6 text-xs text-slate-400 pointer-events-none';
+          empty.className = 'lane-empty-hint flex-1 flex items-center justify-center border-2 border-dashed border-[#a6b5c7] rounded bg-white/50 p-6 text-xs font-bold text-[#5d718a] pointer-events-none';
           empty.textContent = 'Drop pages here from another row';
           lane.appendChild(empty);
         } else {
@@ -1028,32 +1032,32 @@
             if (!page) return;
             const card = document.createElement('div');
             card.dataset.pageId = page.id;
-            card.className = 'w-[140px] sm:w-[150px] bg-white border border-slate-200 rounded-xl p-2 shadow-sm hover:shadow-md transition flex flex-col gap-1.5 shrink-0 cursor-grab active:cursor-grabbing select-none';
+            card.className = 'w-[140px] sm:w-[150px] w2-page-card p-2 flex flex-col gap-1.5 shrink-0 cursor-grab active:cursor-grabbing select-none';
             card.innerHTML = `
-              <div class="flex items-center justify-between text-[10px] font-semibold text-slate-500">
+              <div class="flex items-center justify-between text-[10px] font-bold text-[#3f536b]">
                 <span>p.${page.pageNumber}</span>
-                <span>${((page.addedRotation % 360) + 360) % 360}&deg;</span>
+                <span class="w2-count-chip px-1.5 py-0">${((page.addedRotation % 360) + 360) % 360}&deg;</span>
               </div>
-              <div class="bg-slate-100 rounded-lg h-28 flex items-center justify-center overflow-hidden p-1">
+              <div class="w2-thumb-well h-28 flex items-center justify-center overflow-hidden p-1">
                 <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
-                  class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white pointer-events-none"
+                  class="preview-rotate max-h-full max-w-full object-contain w2-paper-sheet bg-white pointer-events-none"
                   style="transform: rotate(${page.addedRotation}deg);" />
               </div>
               <div class="flex items-center justify-between gap-1 no-drag">
-                <div class="flex items-center gap-1">
-                  <button type="button" onclick="splitRotatePage('${page.id}', -90)" class="p-1 rounded-md bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate left">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <div class="w2-btn-group">
+                  <button type="button" onclick="splitRotatePage('${page.id}', -90)" class="w2-btn w2-btn-silver !p-1" title="Rotate left">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
                     </svg>
                   </button>
-                  <button type="button" onclick="splitRotatePage('${page.id}', 90)" class="p-1 rounded-md bg-slate-100 hover:bg-violet-100 text-slate-700 transition" title="Rotate right">
-                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <button type="button" onclick="splitRotatePage('${page.id}', 90)" class="w2-btn w2-btn-silver !p-1" title="Rotate right">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
                     </svg>
                   </button>
                 </div>
-                <button type="button" onclick="splitRemovePageFromRow('${row.id}', '${page.id}')" class="p-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 transition" title="Remove page">
-                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <button type="button" onclick="splitRemovePageFromRow('${row.id}', '${page.id}')" class="w2-btn w2-btn-rose-soft !p-1" title="Remove page">
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
@@ -1332,12 +1336,12 @@
       if (previewState.mode === 'merge') {
         const src = getSourceById(page.sourceId);
         const color = src ? COLOR_PALETTE[src.colorIndex % COLOR_PALETTE.length] : COLOR_PALETTE[0];
-        badgeEl.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border truncate max-w-[200px] sm:max-w-xs ${color.badge}`;
+        badgeEl.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-sm truncate max-w-[200px] sm:max-w-xs ${color.badge}`;
         badgeEl.textContent = src ? src.name : 'PDF';
         const deg = ((page.addedRotation % 360) + 360) % 360;
         infoEl.textContent = `Orig p.${page.pageNumber} • Position #${previewState.index + 1} of ${list.length} • ${deg}°`;
       } else {
-        badgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border truncate max-w-[200px] sm:max-w-xs bg-violet-50 text-violet-700 border-violet-200';
+        badgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-sm truncate max-w-[200px] sm:max-w-xs bg-violet-100 text-violet-800 border-violet-300';
         badgeEl.textContent = state.split.name || 'PDF';
         const deg = ((page.addedRotation % 360) + 360) % 360;
         infoEl.textContent = `Page ${page.pageNumber} (${previewState.index + 1} of ${list.length}) • ${deg}°`;
