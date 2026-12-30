@@ -448,6 +448,103 @@
     </div>
   </footer>
 
+  <!-- Full-Screen High-Res Page Preview Lightbox Modal -->
+  <div id="preview-modal" class="hidden fixed inset-0 z-50 flex flex-col bg-slate-950/90 backdrop-blur-sm select-none"
+    role="dialog" aria-modal="true" aria-label="High-resolution page preview">
+    <!-- Modal Header Toolbar -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-900/95 border-b border-slate-800 text-white shrink-0">
+      <!-- Left: Source badge & page info -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="preview-source-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border truncate max-w-[200px] sm:max-w-xs"></span>
+        <span id="preview-page-info" class="text-xs sm:text-sm font-medium text-slate-300 whitespace-nowrap"></span>
+      </div>
+
+      <!-- Center: Zoom controls -->
+      <div class="flex items-center gap-1 bg-slate-800 rounded-xl p-1 border border-slate-700">
+        <button type="button" onclick="adjustPreviewZoom(-0.25)" title="Zoom out (-)"
+          class="px-2 py-1 rounded-lg hover:bg-slate-700 text-slate-200 text-xs font-bold transition">−</button>
+        <button id="preview-zoom-label" type="button" onclick="setPreviewFit()" title="Reset to Fit screen"
+          class="px-2.5 py-1 rounded-lg hover:bg-slate-700 text-xs font-semibold text-white min-w-[52px] text-center transition">Fit</button>
+        <button type="button" onclick="adjustPreviewZoom(0.25)" title="Zoom in (+)"
+          class="px-2 py-1 rounded-lg hover:bg-slate-700 text-slate-200 text-xs font-bold transition">+</button>
+        <button type="button" onclick="setPreviewFit()" title="Fit to screen"
+          class="ml-0.5 px-2 py-1 rounded-lg bg-slate-700/70 hover:bg-slate-600 text-[11px] font-medium text-slate-200 transition">Fit</button>
+      </div>
+
+      <!-- Right: Rotate, Remove, Close -->
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="rotatePreviewPage(-90)" title="Rotate left (-90°)"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+          </svg>
+          <span class="hidden sm:inline">Left</span>
+        </button>
+        <button type="button" onclick="rotatePreviewPage(90)" title="Rotate right (+90°) [R]"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+          <span class="hidden sm:inline">Right</span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
+          </svg>
+        </button>
+        <button id="preview-remove-btn" type="button" onclick="removePreviewPage()" title="Remove page"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-900/60 hover:bg-rose-800 border border-rose-700/70 text-xs font-medium text-rose-100 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span class="hidden md:inline">Remove</span>
+        </button>
+        <button type="button" onclick="closePreviewModal()" title="Close preview (Esc)"
+          class="ml-1 w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white flex items-center justify-center text-xl leading-none transition">&times;</button>
+      </div>
+    </div>
+
+    <!-- Modal Stage / Canvas Area -->
+    <div id="preview-backdrop" class="relative flex-1 overflow-auto flex items-center justify-center p-4 sm:p-8"
+      onclick="if (event.target === this) closePreviewModal();">
+      <!-- Prev Arrow Button -->
+      <button id="preview-prev-btn" type="button" onclick="event.stopPropagation(); navigatePreview(-1);" title="Previous page (←)"
+        class="fixed left-3 sm:left-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/80 hover:bg-slate-800 disabled:opacity-25 disabled:cursor-not-allowed border border-slate-700 text-white flex items-center justify-center shadow-lg transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+      </button>
+
+      <!-- Loading Spinner -->
+      <div id="preview-spinner" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none">
+        <svg class="w-8 h-8 animate-spin text-indigo-400" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <span class="text-xs font-medium text-slate-300">Rendering high-res page...</span>
+      </div>
+
+      <!-- Canvas Wrapper -->
+      <div id="preview-canvas-wrap" class="flex items-center justify-center transition-all"
+        onclick="event.stopPropagation();">
+        <canvas id="preview-canvas" class="rounded-lg shadow-2xl bg-white max-w-none"></canvas>
+      </div>
+
+      <!-- Next Arrow Button -->
+      <button id="preview-next-btn" type="button" onclick="event.stopPropagation(); navigatePreview(1);" title="Next page (→)"
+        class="fixed right-3 sm:right-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-slate-900/80 hover:bg-slate-800 disabled:opacity-25 disabled:cursor-not-allowed border border-slate-700 text-white flex items-center justify-center shadow-lg transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Bottom Keyboard Hints -->
+    <div class="px-4 py-2 bg-slate-900/95 border-t border-slate-800 text-center text-[11px] text-slate-400 shrink-0">
+      <span class="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+        <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">Esc</kbd> Close</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">&larr;</kbd> <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">&rarr;</kbd> Navigate</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">R</kbd> Rotate 90&deg;</span>
+        <span><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">+</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300 font-mono">&minus;</kbd> Zoom</span>
+      </span>
+    </div>
+  </div>
+
   <script>
     // Configure pdf.js worker
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -820,10 +917,17 @@
           </div>
 
           <!-- Thumbnail Area -->
-          <div class="relative bg-slate-100 rounded-xl h-44 flex items-center justify-center overflow-hidden border border-slate-200/70 p-2">
+          <div class="relative bg-slate-100 rounded-xl h-44 flex items-center justify-center overflow-hidden border border-slate-200/70 p-2 group"
+            ondblclick="openMergePreview('${page.id}')">
             <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
               class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white pointer-events-none"
               style="transform: rotate(${page.addedRotation}deg);" />
+            <button type="button" onclick="event.stopPropagation(); openMergePreview('${page.id}');" title="Expand / preview page"
+              class="no-drag absolute top-1.5 right-1.5 p-1.5 rounded-lg bg-slate-900/70 hover:bg-indigo-600 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow-sm backdrop-blur-sm">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35zM10.5 7.5v6m-3-3h6" />
+              </svg>
+            </button>
             <span class="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-900/75 text-white backdrop-blur-sm">
               ${orientation}
             </span>
@@ -859,15 +963,15 @@
               <button type="button" onclick="mergeRotatePage('${page.id}', 90)" title="Rotate right (+90°)"
                 class="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 transition">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a8 8 0 00-8 8v2m18-10l-6 6m6-6l-6-6" />
-                </svg>
-              </button>
-            </div>
-
-            <button type="button" onclick="mergeRemovePage('${page.id}')" title="Remove page"
-              class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition">
+          <div class="relative bg-slate-100 rounded-xl h-32 flex items-center justify-center overflow-hidden p-1.5 group"
+            ondblclick="openSplitPreview(${idx})">
+            <img src="${page.thumbnailUrl}" alt="Page ${page.pageNumber}"
+              class="preview-rotate max-h-full max-w-full object-contain rounded shadow-sm bg-white pointer-events-none"
+              style="transform: rotate(${page.addedRotation}deg);" />
+            <button type="button" onclick="event.stopPropagation(); openSplitPreview(${idx});" title="Expand / preview page"
+              class="no-drag absolute top-1 right-1 p-1 rounded-lg bg-slate-900/70 hover:bg-violet-600 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow-sm backdrop-blur-sm">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 18a7.5 7.5 0 006.15-3.35zM10.5 7.5v6m-3-3h6" />
               </svg>
             </button>
           </div>
@@ -1640,6 +1744,236 @@
         showBanner('Failed to create ZIP archive.', 'error');
       }
     }
+
+    // =========================================================================
+    // HIGH-RES PAGE PREVIEW / EXPAND LIGHTBOX MODAL
+    // =========================================================================
+
+    const previewState = {
+      open: false,
+      mode: null,      // 'merge' | 'split'
+      index: 0,        // Index in state.pages (merge) or state.split.pages (split)
+      zoom: null,      // null = Fit to screen, number = explicit scale multiplier (e.g., 1, 1.5, 2)
+      renderToken: 0,  // Cancels stale async renders when flipping fast
+      docCache: new Map(), // Caches loaded pdfjs documents by key for instant high-res rendering
+    };
+
+    function openMergePreview(pageId) {
+      const idx = state.pages.findIndex((p) => p.id === pageId);
+      if (idx === -1) return;
+      previewState.mode = 'merge';
+      previewState.index = idx;
+      previewState.zoom = null;
+      previewState.open = true;
+      document.getElementById('preview-modal').classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      renderPreviewModal();
+    }
+
+    function openSplitPreview(splitIdx) {
+      if (splitIdx < 0 || splitIdx >= state.split.pages.length) return;
+      previewState.mode = 'split';
+      previewState.index = splitIdx;
+      previewState.zoom = null;
+      previewState.open = true;
+      document.getElementById('preview-modal').classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      renderPreviewModal();
+    }
+
+    function closePreviewModal() {
+      previewState.open = false;
+      previewState.renderToken++;
+      document.getElementById('preview-modal').classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+    }
+
+    function getPreviewList() {
+      return previewState.mode === 'split' ? state.split.pages : state.pages;
+    }
+
+    function navigatePreview(delta) {
+      const list = getPreviewList();
+      if (!list.length) return;
+      const next = previewState.index + delta;
+      if (next < 0 || next >= list.length) return;
+      previewState.index = next;
+      renderPreviewModal();
+    }
+
+    function adjustPreviewZoom(delta) {
+      const current = previewState.zoom === null ? 1.0 : previewState.zoom;
+      previewState.zoom = Math.max(0.5, Math.min(3.5, Math.round((current + delta) * 100) / 100));
+      renderPreviewModal();
+    }
+
+    function setPreviewFit() {
+      previewState.zoom = null;
+      renderPreviewModal();
+    }
+
+    function rotatePreviewPage(delta) {
+      const list = getPreviewList();
+      const page = list[previewState.index];
+      if (!page) return;
+      page.addedRotation = (page.addedRotation + delta) % 360;
+      if (previewState.mode === 'merge') {
+        renderMergeUI();
+      } else {
+        renderSplitUI();
+      }
+      renderPreviewModal();
+    }
+
+    function removePreviewPage() {
+      const list = getPreviewList();
+      const page = list[previewState.index];
+      if (!page) return;
+
+      if (previewState.mode === 'merge') {
+        mergeRemovePage(page.id);
+        if (state.pages.length === 0) {
+          closePreviewModal();
+          return;
+        }
+        previewState.index = Math.min(previewState.index, state.pages.length - 1);
+        renderPreviewModal();
+      } else {
+        state.split.pages.splice(previewState.index, 1);
+        renderSplitUI();
+        if (state.split.pages.length === 0) {
+          closePreviewModal();
+          return;
+        }
+        previewState.index = Math.min(previewState.index, state.split.pages.length - 1);
+        renderPreviewModal();
+      }
+    }
+
+    async function getCachedPdfJsDoc(cacheKey, bytes) {
+      if (previewState.docCache.has(cacheKey)) {
+        return previewState.docCache.get(cacheKey);
+      }
+      const doc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+      previewState.docCache.set(cacheKey, doc);
+      return doc;
+    }
+
+    async function renderPreviewModal() {
+      if (!previewState.open) return;
+      const list = getPreviewList();
+      const page = list[previewState.index];
+      if (!page) {
+        closePreviewModal();
+        return;
+      }
+
+      const token = ++previewState.renderToken;
+      const badgeEl = document.getElementById('preview-source-badge');
+      const infoEl = document.getElementById('preview-page-info');
+      const zoomEl = document.getElementById('preview-zoom-label');
+      const prevBtn = document.getElementById('preview-prev-btn');
+      const nextBtn = document.getElementById('preview-next-btn');
+      const spinner = document.getElementById('preview-spinner');
+      const canvas = document.getElementById('preview-canvas');
+
+      // Update header metadata
+      if (previewState.mode === 'merge') {
+        const src = getSourceById(page.sourceId);
+        const color = src ? COLOR_PALETTE[src.colorIndex % COLOR_PALETTE.length] : COLOR_PALETTE[0];
+        badgeEl.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border truncate max-w-[200px] sm:max-w-xs ${color.badge}`;
+        badgeEl.textContent = src ? src.name : 'PDF';
+        const deg = ((page.addedRotation % 360) + 360) % 360;
+        infoEl.textContent = `Orig p.${page.pageNumber} • Position #${previewState.index + 1} of ${list.length} • ${deg}°`;
+      } else {
+        badgeEl.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border truncate max-w-[200px] sm:max-w-xs bg-violet-50 text-violet-700 border-violet-200';
+        badgeEl.textContent = state.split.name || 'PDF';
+        const deg = ((page.addedRotation % 360) + 360) % 360;
+        infoEl.textContent = `Page ${page.pageNumber} (${previewState.index + 1} of ${list.length}) • ${deg}°`;
+      }
+
+      zoomEl.textContent = previewState.zoom === null ? 'Fit' : `${Math.round(previewState.zoom * 100)}%`;
+      prevBtn.disabled = previewState.index === 0;
+      nextBtn.disabled = previewState.index >= list.length - 1;
+
+      // Render high-resolution PDF page onto canvas
+      spinner.classList.remove('hidden');
+      try {
+        let doc;
+        if (previewState.mode === 'merge') {
+          const src = getSourceById(page.sourceId);
+          if (!src) return;
+          doc = await getCachedPdfJsDoc(`merge-${src.id}`, src.bytes);
+        } else {
+          if (!state.split.bytes) return;
+          doc = await getCachedPdfJsDoc(`split-${state.split.name}-${state.split.bytes.length}`, state.split.bytes);
+        }
+
+        if (token !== previewState.renderToken) return;
+        const pdfPage = await doc.getPage(page.pageNumber);
+        if (token !== previewState.renderToken) return;
+
+        const baseRotation = pdfPage.rotate || 0;
+        const totalRotation = ((baseRotation + page.addedRotation) % 360 + 360) % 360;
+        const unscaledViewport = pdfPage.getViewport({ scale: 1, rotation: totalRotation });
+
+        let targetScale;
+        if (previewState.zoom === null) {
+          const maxW = Math.max(240, window.innerWidth - 140);
+          const maxH = Math.max(240, window.innerHeight - 170);
+          targetScale = Math.min(maxW / unscaledViewport.width, maxH / unscaledViewport.height);
+        } else {
+          targetScale = previewState.zoom;
+        }
+
+        // Render at crisp DPR (up to 2.0-2.5x) for sharp text
+        const dpr = Math.min(2.5, Math.max(1.5, window.devicePixelRatio || 1));
+        const renderViewport = pdfPage.getViewport({ scale: targetScale * dpr, rotation: totalRotation });
+        const displayW = Math.round(unscaledViewport.width * targetScale);
+        const displayH = Math.round(unscaledViewport.height * targetScale);
+
+        canvas.width = Math.round(renderViewport.width);
+        canvas.height = Math.round(renderViewport.height);
+        canvas.style.width = `${displayW}px`;
+        canvas.style.height = `${displayH}px`;
+
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        await pdfPage.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+      } catch (err) {
+        console.error('Preview render error:', err);
+      } finally {
+        if (token === previewState.renderToken) {
+          spinner.classList.add('hidden');
+        }
+      }
+    }
+
+    // Keyboard shortcuts while the preview modal is open
+    window.addEventListener('keydown', (e) => {
+      if (!previewState.open) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePreviewModal();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        navigatePreview(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        navigatePreview(1);
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        rotatePreviewPage(90);
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        adjustPreviewZoom(0.25);
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        adjustPreviewZoom(-0.25);
+      }
+    });
   </script>
 </body>
 </html>
